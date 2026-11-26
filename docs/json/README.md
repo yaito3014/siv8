@@ -46,10 +46,10 @@ numbers require a separate representation agreed with the data producer.
 ## Ownership and editing
 
 `JSON` owns its value, and copying it copies the whole document. Subscripting,
-iteration and `arrayView()` return borrowed handles: `JSONRef` for mutable
-access and `JSONConstRef` for read-only access. Copying a handle copies the
-reference. Assigning to a `JSONRef` replaces the value it refers to rather than
-rebinding it. Copy a handle into a `JSON` to retain the value independently,
+iteration, `arrayView()` and `objectView()` return borrowed handles: `JSONRef`
+for mutable access and `JSONConstRef` for read-only access. Copying a handle
+copies the reference. Assigning to a `JSONRef` replaces the value it refers to
+rather than rebinding it. Copy a handle into a `JSON` to retain the value independently,
 for example when returning a child from a function or before editing its parent
 in a way that can invalidate references. Insertion and erasure in objects can
 invalidate children just as array reallocation can.
@@ -79,13 +79,26 @@ precondition, because the move empties the storage the destination lives in.
 Use iteration over objects or arrays; scalar iteration has no object key and is
 unsuitable for the key/value loop interface.
 
-`arrayView()` returns a random-access range of element handles. Standard
-algorithms can reorder the array in place:
+`arrayView()` and `objectView()` iterate one container type and throw `Error`
+for any other value, whereas iterating the value itself also accepts arrays,
+with the index as the key, and scalars. `arrayView()` returns a random-access
+range of element handles. Standard algorithms can reorder the array in place:
 
 ```cpp
 JSON ranking = JSON::Load(U"ranking.json");
 std::ranges::sort(ranking[U"scores"].arrayView(),
     [](JSONConstRef a, JSONConstRef b) { return (a.get<int32>() < b.get<int32>()); });
+```
+
+`objectView()` returns a bidirectional range of `JSONObjectMember`s, each a key
+and a handle to the member's value, in object order:
+
+```cpp
+const JSON settings = JSON::Load(U"settings.json");
+for (const auto& [key, value] : settings[U"window"].objectView())
+{
+    Print << key << U": " << value.format();
+}
 ```
 
 ## Representation and limits
@@ -114,10 +127,11 @@ in [TODO.md](../../TODO.md), including checked numeric conversion and write-erro
 reporting. The wrapper does not currently provide a single exception family for
 all operations. `Parse`/`Load` report failures through an invalid value or the
 `*Result` error side. Value getters, subscripting, checked array access,
-element editing and `arrayView()` translate documented failures to `Error`,
-while other delegated operations, such as formatting, `flatten()` and binary
-serialization, can throw exceptions of the underlying nlohmann library. Custom serializers and custom
-readers may propagate their own exceptions.
+element editing, `arrayView()` and `objectView()` translate documented failures
+to `Error`, while other delegated operations, such as formatting, `flatten()`
+and binary serialization, can throw exceptions of the underlying nlohmann
+library. Custom serializers and custom readers may propagate their own
+exceptions.
 
 ## Validation
 

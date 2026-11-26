@@ -703,3 +703,74 @@ TEST_CASE("JSON.ownershipAndArrayView")
 
 	CHECK(Format(JSON::Parse("[1]")) == U"[\n  1\n]");
 }
+
+TEST_CASE("JSON.objectView")
+{
+	static_assert(std::ranges::bidirectional_range<JSONObjectView<true>>);
+	static_assert(std::ranges::bidirectional_range<JSONObjectView<false>>);
+	static_assert(std::ranges::sized_range<JSONObjectView<true>>);
+	static_assert(std::ranges::view<JSONObjectView<false>>);
+	static_assert(std::is_same_v<std::ranges::range_reference_t<JSONObjectView<false>>, JSONObjectMember<false>>);
+	static_assert(std::is_same_v<std::ranges::range_reference_t<JSONObjectView<true>>, JSONObjectMember<true>>);
+	static_assert(std::is_same_v<decltype(std::declval<JSON&>().objectView()), JSONObjectView<false>>);
+	static_assert(std::is_same_v<decltype(std::declval<const JSON&>().objectView()), JSONObjectView<true>>);
+	static_assert(std::is_same_v<decltype(std::declval<JSONRef>().objectView()), JSONObjectView<false>>);
+	static_assert(std::is_same_v<decltype(std::declval<JSONConstRef>().objectView()), JSONObjectView<true>>);
+	static_assert(std::is_convertible_v<JSONObjectView<false>, JSONObjectView<true>>);
+	static_assert(not std::is_copy_assignable_v<JSONObjectMember<false>>);
+
+	JSON object = JSON::Parse(R"({"z":1,"a":2,"日本語":3})");
+
+	{
+		Array<String> keys;
+		for (auto [key, value] : object.objectView())
+		{
+			keys.push_back(key);
+			value = (value.get<int32>() * 2);
+		}
+		CHECK(keys == Array<String>{ U"z", U"a", U"日本語" });
+		CHECK(object == JSON::Parse(R"({"z":2,"a":4,"日本語":6})"));
+	}
+
+	{
+		const JSON& readOnly = object;
+		Array<int32> values;
+		for (const auto& member : readOnly.objectView())
+		{
+			values.push_back(member.value.get<int32>());
+		}
+		CHECK(values == Array<int32>{ 2, 4, 6 });
+	}
+
+	{
+		const JSONObjectView<true> view = object.objectView();
+		CHECK(view.size() == 3);
+		CHECK(not view.empty());
+		CHECK(std::ranges::distance(view) == 3);
+
+		auto it = view.end();
+		--it;
+		CHECK((*it).key == U"日本語");
+		CHECK((*(it--)).value.get<int32>() == 6);
+		CHECK((*it).key == U"a");
+
+		const auto found = std::ranges::find_if(view, [](const JSONObjectMember<true>& member) { return (member.key == U"a"); });
+		REQUIRE(found != view.end());
+		CHECK((*found).value.get<int32>() == 4);
+	}
+
+	{
+		JSON root = JSON::Parse(R"({"settings":{"w":1,"h":2}})");
+		for (auto [key, value] : root[U"settings"].objectView())
+		{
+			value = key;
+		}
+		CHECK(root == JSON::Parse(R"({"settings":{"w":"w","h":"h"}})"));
+	}
+
+	CHECK(JSON::EmptyObject().objectView().empty());
+	CHECK_THROWS_AS(JSON::Parse("[1]").objectView(), Error);
+	CHECK_THROWS_AS(JSON{}.objectView(), Error);
+	CHECK_THROWS_AS(JSON(1).objectView(), Error);
+	CHECK_THROWS_AS(std::as_const(object)[U"z"].objectView(), Error);
+}

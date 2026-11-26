@@ -214,6 +214,88 @@ namespace s3d
 	JSONArrayView<Const>::JSONArrayView(detail::maybe_const<Const, detail::JSONBase>& json)
 		: m_array{ json.template get_ref<detail::maybe_const<Const, detail::JSONBase::array_t>&>() } {}
 
+	template <bool Const>
+	JSONObjectViewIterator<Const>::JSONObjectViewIterator(JSONObjectViewIterator<!Const> itr) requires Const
+		: m_iterator{ itr.m_iterator } {}
+
+	template <bool Const>
+	JSONObjectMember<Const> JSONObjectViewIterator<Const>::operator *() const
+	{
+		return{ Unicode::FromUTF8(m_iterator->first), std::conditional_t<Const, JSONConstRef, JSONRef>{ m_iterator->second } };
+	}
+
+	template <bool Const>
+	JSONObjectViewIterator<Const>& JSONObjectViewIterator<Const>::operator ++()
+	{
+		++m_iterator;
+		return *this;
+	}
+
+	template <bool Const>
+	JSONObjectViewIterator<Const> JSONObjectViewIterator<Const>::operator ++(int)
+	{
+		JSONObjectViewIterator temp = *this;
+		++m_iterator;
+		return temp;
+	}
+
+	template <bool Const>
+	JSONObjectViewIterator<Const>& JSONObjectViewIterator<Const>::operator --()
+	{
+		--m_iterator;
+		return *this;
+	}
+
+	template <bool Const>
+	JSONObjectViewIterator<Const> JSONObjectViewIterator<Const>::operator --(int)
+	{
+		JSONObjectViewIterator temp = *this;
+		--m_iterator;
+		return temp;
+	}
+
+	template <bool Const>
+	JSONObjectViewIterator<Const>::JSONObjectViewIterator(iterator_type itr)
+		: m_iterator{ itr } {}
+
+	template <bool Const>
+	JSONObjectView<Const>::JSONObjectView(JSONObjectView<!Const> other) requires Const
+		: m_object{ other.m_object } {}
+
+	template <bool Const>
+	typename JSONObjectView<Const>::iterator JSONObjectView<Const>::begin() noexcept requires (!Const)
+	{
+		return iterator{ m_object.get().begin() };
+	}
+
+	template <bool Const>
+	typename JSONObjectView<Const>::iterator JSONObjectView<Const>::end() noexcept requires (!Const)
+	{
+		return iterator{ m_object.get().end() };
+	}
+
+	template <bool Const>
+	typename JSONObjectView<Const>::const_iterator JSONObjectView<Const>::begin() const noexcept
+	{
+		return const_iterator{ m_object.get().begin() };
+	}
+
+	template <bool Const>
+	typename JSONObjectView<Const>::const_iterator JSONObjectView<Const>::end() const noexcept
+	{
+		return const_iterator{ m_object.get().end() };
+	}
+
+	template <bool Const>
+	std::size_t JSONObjectView<Const>::size() const noexcept
+	{
+		return m_object.get().size();
+	}
+
+	template <bool Const>
+	JSONObjectView<Const>::JSONObjectView(detail::maybe_const<Const, detail::JSONBase>& json)
+		: m_object{ json.template get_ref<detail::maybe_const<Const, detail::JSONBase::object_t>&>() } {}
+
 	template <class Cpp17InputIterator>
 		requires (!std::integral<Cpp17InputIterator>)
 	JSON::JSON(Cpp17InputIterator first, Cpp17InputIterator last)

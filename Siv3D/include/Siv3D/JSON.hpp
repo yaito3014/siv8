@@ -15,6 +15,7 @@
 # include "Common.hpp"
 # include "Array.hpp"
 # include "String.hpp"
+# include "Unicode.hpp"
 # include "Blob.hpp"
 # include "Error.hpp"
 # include "Optional.hpp"
@@ -55,6 +56,12 @@ namespace s3d
 
 	template <bool>
 	class JSONArrayViewIterator;
+
+	template <bool>
+	class JSONObjectView;
+
+	template <bool>
+	class JSONObjectViewIterator;
 
 	namespace detail
 	{
@@ -272,6 +279,12 @@ namespace s3d
 			[[nodiscard]]
 			JSONArrayView<true> arrayView() const;
 
+			/// @brief オブジェクトのメンバを読み取り専用で参照するビューを返します。
+			/// @return ビュー
+			/// @throw Error 値がオブジェクトでない場合
+			[[nodiscard]]
+			JSONObjectView<true> objectView() const;
+
 			/// @brief JSON ポインタとプリミティブ型の値のペアからなるオブジェクトに変換した結果を返します。
 			/// @return オブジェクト
 			/// @remark 空の配列とオブジェクトは null になり、`unflatten()` では復元できません。
@@ -463,6 +476,14 @@ namespace s3d
 			[[nodiscard]]
 			JSONArrayView<false> arrayView();
 
+			using JSONMixin<Derived>::objectView;
+
+			/// @brief オブジェクトのメンバを参照するビューを返します。
+			/// @return ビュー
+			/// @throw Error 値がオブジェクトでない場合
+			[[nodiscard]]
+			JSONObjectView<false> objectView();
+
 		protected:
 
 			[[nodiscard]]
@@ -472,7 +493,7 @@ namespace s3d
 
 	/// @brief 挿入順を保持する JSON の値を所有するクラス。
 	/// @remark コピーは値全体を複製します。
-	/// @remark `operator []`、`arrayView()`、イテレータから得る要素は値への参照です。値の破棄、代入、要素の追加・削除で無効になることがあります。独立した値が必要な場合は `JSON` にコピーしてください。
+	/// @remark `operator []`、`arrayView()`、`objectView()`、イテレータから得る要素は値への参照です。値の破棄、代入、要素の追加・削除で無効になることがあります。独立した値が必要な場合は `JSON` にコピーしてください。
 	class JSON final : public detail::JSONMutableMixin<JSON>
 	{
 	public:
@@ -768,6 +789,8 @@ namespace s3d
 
 		friend JSONArrayViewIterator<false>;
 
+		friend JSONObjectViewIterator<false>;
+
 		[[nodiscard]]
 		explicit JSONRef(detail::JSONBase& json_ref);
 
@@ -812,6 +835,9 @@ namespace s3d
 
 		template <bool>
 		friend class JSONArrayViewIterator;
+
+		template <bool>
+		friend class JSONObjectViewIterator;
 
 		friend bool operator ==(JSONConstRef, JSONConstRef) noexcept;
 
@@ -980,6 +1006,122 @@ namespace s3d
 		explicit JSONArrayView(detail::maybe_const<Const, detail::JSONBase>& json);
 
 		std::reference_wrapper<detail::maybe_const<Const, detail::JSONBase::array_t>> m_array;
+	};
+
+	/// @brief `JSONObjectView` が参照するオブジェクトのメンバ。
+	/// @tparam Const 値を読み取り専用で参照するか
+	template <bool Const>
+	struct JSONObjectMember
+	{
+		/// @brief キー
+		String key;
+
+		/// @brief 値への参照
+		std::conditional_t<Const, JSONConstRef, JSONRef> value;
+
+		// Assigning through value would overwrite the referenced member, not rebind it.
+		JSONObjectMember& operator =(const JSONObjectMember&) = delete;
+	};
+
+	/// @brief `JSONObjectView` のイテレータ。
+	/// @tparam Const 値を読み取り専用で参照するか
+	template <bool Const>
+	class JSONObjectViewIterator
+	{
+	private:
+
+		using iterator_type = std::conditional_t<Const, detail::JSONBase::object_t::const_iterator, detail::JSONBase::object_t::iterator>;
+
+	public:
+
+		using value_type = JSONObjectMember<Const>;
+
+		using difference_type = std::ptrdiff_t;
+
+		JSONObjectViewIterator() = default;
+
+		JSONObjectViewIterator(JSONObjectViewIterator<!Const> itr) requires Const;
+
+		[[nodiscard]]
+		JSONObjectMember<Const> operator *() const;
+
+		JSONObjectViewIterator& operator ++();
+
+		JSONObjectViewIterator operator ++(int);
+
+		JSONObjectViewIterator& operator --();
+
+		JSONObjectViewIterator operator --(int);
+
+		[[nodiscard]]
+		friend bool operator ==(const JSONObjectViewIterator&, const JSONObjectViewIterator&) noexcept = default;
+
+	private:
+
+		template <bool>
+		friend class JSONObjectView;
+
+		template <bool>
+		friend class JSONObjectViewIterator;
+
+		explicit JSONObjectViewIterator(iterator_type itr);
+
+		iterator_type m_iterator = iterator_type();
+	};
+
+	/// @brief JSON のオブジェクトのメンバを参照する双方向のビュー。
+	/// @tparam Const 値を読み取り専用で参照するか
+	/// @remark メンバは `JSONObjectMember` として、キーと値への参照 `JSONRef` (Const が true の場合は `JSONConstRef`) の組で参照します。メンバはオブジェクト内の順序で並びます。
+	/// @remark オブジェクトを含む値の破棄、代入、オブジェクトへのメンバの追加・削除で、ビューとイテレータは無効になることがあります。
+	template <bool Const>
+	class JSONObjectView : public std::ranges::view_interface<JSONObjectView<Const>>
+	{
+	public:
+
+		using iterator = JSONObjectViewIterator<Const>;
+
+		using const_iterator = JSONObjectViewIterator<true>;
+
+		JSONObjectView(JSONObjectView<!Const>) requires Const;
+
+		/// @brief オブジェクトの先頭のメンバを指すイテレータを返します。
+		/// @return オブジェクトの先頭のメンバを指すイテレータ
+		iterator begin() noexcept requires (!Const);
+
+		/// @brief オブジェクトの終端位置を指すイテレータを返します。
+		/// @return オブジェクトの終端位置を指すイテレータ
+		iterator end() noexcept requires (!Const);
+
+		/// @brief オブジェクトの先頭のメンバを指す読み取り専用のイテレータを返します。
+		/// @return オブジェクトの先頭のメンバを指すイテレータ
+		const_iterator begin() const noexcept;
+
+		/// @brief オブジェクトの終端位置を指す読み取り専用のイテレータを返します。
+		/// @return オブジェクトの終端位置を指すイテレータ
+		const_iterator end() const noexcept;
+
+		/// @brief オブジェクトのメンバ数を返します。
+		/// @return オブジェクトのメンバ数
+		std::size_t size() const noexcept;
+
+	private:
+
+		friend JSON;
+
+		friend JSONRef;
+
+		template <bool>
+		friend class JSONObjectView;
+
+		template <class>
+		friend class detail::JSONMixin;
+
+		template <class>
+		friend class detail::JSONMutableMixin;
+
+		explicit JSONObjectView(detail::maybe_const<Const, detail::JSONBase>& json);
+
+		std::reference_wrapper<detail::maybe_const<Const, detail::JSONBase::object_t>> m_object;
 	};
 
 	/// @brief 値から JSON の値を作成します。

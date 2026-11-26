@@ -581,6 +581,19 @@ namespace s3d
 		}
 
 		template <class Derived>
+		JSONObjectView<true> JSONMixin<Derived>::objectView() const
+		{
+			if (getRef().is_object())
+			{
+				return JSONObjectView<true>{ getRef() };
+			}
+			else
+			{
+				throw Error{ "JSON::objectView(): This JSON value is not an object" };
+			}
+		}
+
+		template <class Derived>
 		JSONMixin<Derived>::operator JSONConstRef() const noexcept
 			requires std::same_as<Derived, JSON>
 		{
@@ -688,6 +701,21 @@ namespace s3d
 			else
 			{
 				throw Error{ "JSON::arrayView(): This JSON value is not an array" };
+			}
+		}
+
+		template <class Derived>
+		JSONObjectView<false> JSONMutableMixin<Derived>::objectView()
+		{
+			JSONBase& json = getMutableRef();
+
+			if (json.is_object())
+			{
+				return JSONObjectView<false>{ json };
+			}
+			else
+			{
+				throw Error{ "JSON::objectView(): This JSON value is not an object" };
 			}
 		}
 
