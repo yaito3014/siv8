@@ -618,7 +618,7 @@ TEST_CASE("TOML.ownership")
 		CHECK(not document.contains(U"missing"));
 		CHECK(document[U"missing"].isInvalid());
 		CHECK(document.contains(U"missing"));
-		CHECK_THROWS_AS((void)document.format(), Error);
+		CHECK((document.format()) == (original.format()));
 
 		document[U"missing"] = U"filled";
 		CHECK((document[U"missing"].get<String>()) == (U"filled"));
@@ -632,6 +632,102 @@ TEST_CASE("TOML.ownership")
 	static_assert(std::is_same_v<decltype(std::declval<TOML&>()[U"key"]), TOMLRef>);
 	static_assert(std::is_same_v<decltype(std::declval<const TOMLRef&>()[U"key"]), TOMLConstRef>);
 	static_assert(std::is_same_v<decltype(std::declval<TOMLRef&>()[0]), TOMLRef>);
+}
+
+TEST_CASE("TOML.format.invalid_members")
+{
+	constexpr StringView Source = U"title = \"Demo\"\n[window]\nwidth = 1280\n[[users]]\nname = \"Alice\"\n";
+	const TOML original = TOML::Parse(Source);
+	REQUIRE(original);
+
+	{
+		TOML document = original;
+		CHECK((document[U"window"][U"fullscreen"].getOr<bool>(false)) == (false));
+		CHECK((document[U"users"][0][U"admin"].getOr<bool>(false)) == (false));
+		CHECK(document[U"window"].contains(U"fullscreen"));
+		CHECK(document[U"users"][0].contains(U"admin"));
+
+		CHECK((document.format()) == (original.format()));
+		CHECK((document.formatUTF8()) == (original.formatUTF8()));
+		CHECK((Format(document)) == (original.format()));
+		CHECK((document[U"window"].format()) == (original[U"window"].format()));
+
+		CHECK(document[U"window"].contains(U"fullscreen"));
+	}
+
+	{
+		TOML document;
+		(void)document[U"a"][U"b"];
+		document[U"c"] = 1;
+
+		const TOML expected{ { U"a", TOML::EmptyTable() }, { U"c", 1 } };
+		CHECK((document.format()) == (expected.format()));
+	}
+
+	{
+		TOML document = TOML::EmptyArray();
+		document.push_back(1);
+		document.push_back(TOML{});
+		CHECK_THROWS_AS((void)document.format(), Error);
+	}
+
+	CHECK((TOML{}.format()) == (U""));
+}
+
+TEST_CASE("TOML.rvalue_subscript")
+{
+	constexpr StringView Source = U"title = \"Demo\"\n[a]\nb = [1, 2]\n";
+
+	static_assert(std::is_same_v<decltype(std::declval<TOML>()[U"key"]), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<TOML>()[std::string{ "key" }]), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<TOML>()[size_t{ 0 }]), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<TOML>().at(U"key")), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<TOML>().at(std::string{ "key" })), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<TOML>().at(size_t{ 0 })), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<const TOML>()[U"key"]), TOML>);
+	static_assert(std::is_same_v<decltype(std::declval<const TOML>().at(size_t{ 0 })), TOML>);
+	static_assert(std::is_same_v<decltype(TOML::Parse(Source)[U"title"]), TOML>);
+
+	static_assert(std::is_same_v<decltype(std::declval<TOMLRef>()[U"key"]), TOMLRef>);
+	static_assert(std::is_same_v<decltype(std::declval<TOMLRef>().at(size_t{ 0 })), TOMLRef>);
+	static_assert(std::is_same_v<decltype(std::declval<const TOMLRef>()[U"key"]), TOMLConstRef>);
+	static_assert(std::is_same_v<decltype(std::declval<TOMLConstRef>()[U"key"]), TOMLConstRef>);
+	static_assert(std::is_same_v<decltype(std::declval<TOMLConstRef>().at(size_t{ 0 })), TOMLConstRef>);
+
+	{
+		auto title = TOML::Parse(Source)[U"title"];
+		CHECK((title.get<String>()) == (U"Demo"));
+
+		auto b = TOML::Parse(Source)[U"a"][U"b"];
+		REQUIRE(b.isArray());
+		CHECK((b.size()) == (2));
+		CHECK((b[1].get<int32>()) == (2));
+
+		CHECK((TOML::Parse(Source).at(U"a").at(U"b").at(0).get<int32>()) == (1));
+		CHECK((TOML::Parse(Source).at(std::string{ "title" }).get<String>()) == (U"Demo"));
+		CHECK((TOML::Parse(Source)[std::string{ "title" }].get<String>()) == (U"Demo"));
+	}
+
+	{
+		CHECK(TOML::Parse(Source)[U"missing"].isInvalid());
+		CHECK((TOML::Parse(Source)[U"missing"].getOr<int32>(5)) == (5));
+		CHECK_THROWS_AS((void)TOML::Parse(Source).at(U"missing"), Error);
+		CHECK_THROWS_AS((void)TOML::Parse(Source)[U"a"][U"b"][2], Error);
+		CHECK_THROWS_AS((void)TOML::Parse(Source)[U"title"][U"x"], Error);
+	}
+
+	{
+		TOML document = TOML::Parse(Source);
+		const TOML moved = std::move(document)[U"a"];
+		CHECK((moved[U"b"].size()) == (2));
+	}
+
+	{
+		const TOML document = TOML::Parse(Source);
+		const TOML copied = std::move(document)[U"a"];
+		CHECK((copied[U"b"].size()) == (2));
+		CHECK((document[U"a"][U"b"].size()) == (2));
+	}
 }
 
 TEST_CASE("TOML.mutation")

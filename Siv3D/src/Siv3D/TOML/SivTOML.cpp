@@ -9,6 +9,7 @@
 //
 //-----------------------------------------------
 
+# include <algorithm>
 # include <Siv3D/TOML.hpp>
 # include <Siv3D/Demangle.hpp>
 # include <Siv3D/Error.hpp>
@@ -131,6 +132,65 @@ namespace s3d
 		}
 
 		[[nodiscard]]
+		static bool HasInvalidMember(const TOMLValue& value)
+		{
+			if (value.is_table())
+			{
+				return std::ranges::any_of(value.as_table(), [](const auto& member)
+					{
+						return (member.second.is_empty() || HasInvalidMember(member.second));
+					});
+			}
+
+			if (value.is_array())
+			{
+				return std::ranges::any_of(value.as_array(), [](const TOMLValue& element)
+					{
+						return HasInvalidMember(element);
+					});
+			}
+
+			return false;
+		}
+
+		static void RemoveInvalidMembers(TOMLValue& value)
+		{
+			if (value.is_table())
+			{
+				auto& table = value.as_table();
+				table.erase(std::remove_if(table.begin(), table.end(),
+					[](const auto& member) { return member.second.is_empty(); }), table.end());
+
+				for (auto& member : table)
+				{
+					RemoveInvalidMembers(member.second);
+				}
+			}
+			else if (value.is_array())
+			{
+				for (TOMLValue& element : value.as_array())
+				{
+					RemoveInvalidMembers(element);
+				}
+			}
+		}
+
+		// Non-const operator[] inserts an invalid value for a missing key, which toml11
+		// cannot serialize. Such members are omitted; invalid array elements still throw.
+		[[nodiscard]]
+		static std::string FormatWithoutInvalidMembers(const TOMLValue& value)
+		{
+			if (not HasInvalidMember(value))
+			{
+				return toml::format(value, toml::spec::default_version());
+			}
+
+			TOMLValue pruned = value;
+			RemoveInvalidMembers(pruned);
+			return toml::format(pruned, toml::spec::default_version());
+		}
+
+		[[nodiscard]]
 		static String FormatForMessage(const TOMLValue& value)
 		{
 			if (value.is_empty())
@@ -140,7 +200,7 @@ namespace s3d
 
 			try
 			{
-				return Unicode::FromUTF8(toml::format(value, toml::spec::default_version()));
+				return Unicode::FromUTF8(FormatWithoutInvalidMembers(value));
 			}
 			catch (const toml::exception&)
 			{
@@ -158,7 +218,7 @@ namespace s3d
 
 			try
 			{
-				return toml::format(value, toml::spec::default_version());
+				return FormatWithoutInvalidMembers(value);
 			}
 			catch (const toml::exception& e)
 			{
@@ -565,39 +625,75 @@ namespace s3d
 		}
 
 		template <class Derived>
-		TOMLConstRef TOMLMixin<Derived>::operator [](const std::string& key) const
+		TOMLConstRef TOMLMixin<Derived>::operator [](const std::string& key) const&
 		{
 			return TOMLConstRef{ getRoot(), &FindMember(U"operator[]", getRoot(), getValue(), key) };
 		}
 
 		template <class Derived>
-		TOMLConstRef TOMLMixin<Derived>::operator [](const StringView key) const
+		TOMLConstRvalueElement<Derived> TOMLMixin<Derived>::operator [](const std::string& key) const&&
+		{
+			return TOMLConstRvalueElement<Derived>(operator [](key));
+		}
+
+		template <class Derived>
+		TOMLConstRef TOMLMixin<Derived>::operator [](const StringView key) const&
 		{
 			return operator [](Unicode::ToUTF8(key));
 		}
 
 		template <class Derived>
-		TOMLConstRef TOMLMixin<Derived>::operator [](const size_t index) const
+		TOMLConstRvalueElement<Derived> TOMLMixin<Derived>::operator [](const StringView key) const&&
+		{
+			return TOMLConstRvalueElement<Derived>(operator [](key));
+		}
+
+		template <class Derived>
+		TOMLConstRef TOMLMixin<Derived>::operator [](const size_t index) const&
 		{
 			return TOMLConstRef{ getRoot(), &FindElement(U"operator[]", getRoot(), getValue(), index) };
 		}
 
 		template <class Derived>
-		TOMLConstRef TOMLMixin<Derived>::at(const std::string& key) const
+		TOMLConstRvalueElement<Derived> TOMLMixin<Derived>::operator [](const size_t index) const&&
+		{
+			return TOMLConstRvalueElement<Derived>(operator [](index));
+		}
+
+		template <class Derived>
+		TOMLConstRef TOMLMixin<Derived>::at(const std::string& key) const&
 		{
 			return TOMLConstRef{ getRoot(), &FindMember(U"at", getRoot(), getValue(), key) };
 		}
 
 		template <class Derived>
-		TOMLConstRef TOMLMixin<Derived>::at(const StringView key) const
+		TOMLConstRvalueElement<Derived> TOMLMixin<Derived>::at(const std::string& key) const&&
+		{
+			return TOMLConstRvalueElement<Derived>(at(key));
+		}
+
+		template <class Derived>
+		TOMLConstRef TOMLMixin<Derived>::at(const StringView key) const&
 		{
 			return at(Unicode::ToUTF8(key));
 		}
 
 		template <class Derived>
-		TOMLConstRef TOMLMixin<Derived>::at(const size_t index) const
+		TOMLConstRvalueElement<Derived> TOMLMixin<Derived>::at(const StringView key) const&&
+		{
+			return TOMLConstRvalueElement<Derived>(at(key));
+		}
+
+		template <class Derived>
+		TOMLConstRef TOMLMixin<Derived>::at(const size_t index) const&
 		{
 			return TOMLConstRef{ getRoot(), &FindElement(U"at", getRoot(), getValue(), index) };
+		}
+
+		template <class Derived>
+		TOMLConstRvalueElement<Derived> TOMLMixin<Derived>::at(const size_t index) const&&
+		{
+			return TOMLConstRvalueElement<Derived>(at(index));
 		}
 
 		template <class Derived>
@@ -681,7 +777,20 @@ namespace s3d
 		////////////////////////////////////////////////////////////////
 
 		template <class Derived>
-		TOMLRef TOMLMutableMixin<Derived>::operator [](const std::string& key)
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::ToRvalueElement(const TOMLRef element)
+		{
+			if constexpr (std::is_same_v<Derived, TOML>)
+			{
+				return TOML::FromValue(std::move(*element.m_value));
+			}
+			else
+			{
+				return element;
+			}
+		}
+
+		template <class Derived>
+		TOMLRef TOMLMutableMixin<Derived>::operator [](const std::string& key) &
 		{
 			TOMLValue& value = getMutableValue();
 
@@ -698,33 +807,69 @@ namespace s3d
 		}
 
 		template <class Derived>
-		TOMLRef TOMLMutableMixin<Derived>::operator [](const StringView key)
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::operator [](const std::string& key) &&
+		{
+			return ToRvalueElement(operator [](key));
+		}
+
+		template <class Derived>
+		TOMLRef TOMLMutableMixin<Derived>::operator [](const StringView key) &
 		{
 			return operator [](Unicode::ToUTF8(key));
 		}
 
 		template <class Derived>
-		TOMLRef TOMLMutableMixin<Derived>::operator [](const size_t index)
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::operator [](const StringView key) &&
+		{
+			return ToRvalueElement(operator [](key));
+		}
+
+		template <class Derived>
+		TOMLRef TOMLMutableMixin<Derived>::operator [](const size_t index) &
 		{
 			return TOMLRef{ getMutableRoot(), &FindElement(U"operator[]", getMutableRoot(), getMutableValue(), index) };
 		}
 
 		template <class Derived>
-		TOMLRef TOMLMutableMixin<Derived>::at(const std::string& key)
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::operator [](const size_t index) &&
+		{
+			return ToRvalueElement(operator [](index));
+		}
+
+		template <class Derived>
+		TOMLRef TOMLMutableMixin<Derived>::at(const std::string& key) &
 		{
 			return TOMLRef{ getMutableRoot(), &FindMember(U"at", getMutableRoot(), getMutableValue(), key) };
 		}
 
 		template <class Derived>
-		TOMLRef TOMLMutableMixin<Derived>::at(const StringView key)
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::at(const std::string& key) &&
+		{
+			return ToRvalueElement(at(key));
+		}
+
+		template <class Derived>
+		TOMLRef TOMLMutableMixin<Derived>::at(const StringView key) &
 		{
 			return at(Unicode::ToUTF8(key));
 		}
 
 		template <class Derived>
-		TOMLRef TOMLMutableMixin<Derived>::at(const size_t index)
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::at(const StringView key) &&
+		{
+			return ToRvalueElement(at(key));
+		}
+
+		template <class Derived>
+		TOMLRef TOMLMutableMixin<Derived>::at(const size_t index) &
 		{
 			return TOMLRef{ getMutableRoot(), &FindElement(U"at", getMutableRoot(), getMutableValue(), index) };
+		}
+
+		template <class Derived>
+		TOMLRvalueElement<Derived> TOMLMutableMixin<Derived>::at(const size_t index) &&
+		{
+			return ToRvalueElement(at(index));
 		}
 
 		template <class Derived>

@@ -150,6 +150,13 @@ namespace s3d
 		[[noreturn]]
 		void ThrowTOMLIntegerOutOfRange(uint64 value);
 
+		// Subscripting an rvalue TOML must not hand out a reference into the dying temporary.
+		template <class Derived>
+		using TOMLConstRvalueElement = std::conditional_t<std::is_same_v<Derived, TOML>, TOML, TOMLConstRef>;
+
+		template <class Derived>
+		using TOMLRvalueElement = std::conditional_t<std::is_same_v<Derived, TOML>, TOML, TOMLRef>;
+
 		template <class Derived>
 		class TOMLMixin
 		{
@@ -283,42 +290,84 @@ namespace s3d
 			/// @return 値への参照
 			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
 			[[nodiscard]]
-			TOMLConstRef operator [](const std::string& key) const;
+			TOMLConstRef operator [](const std::string& key) const&;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー（UTF-8）
+			/// @return TOML の場合は値のコピー、TOMLRef または TOMLConstRef の場合は値への参照
+			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
+			[[nodiscard]]
+			TOMLConstRvalueElement<Derived> operator [](const std::string& key) const&&;
 
 			/// @brief テーブルの指定したキーの値を読み取り専用で参照します。
 			/// @param key キー
 			/// @return 値への参照
 			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
 			[[nodiscard]]
-			TOMLConstRef operator [](StringView key) const;
+			TOMLConstRef operator [](StringView key) const&;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー
+			/// @return TOML の場合は値のコピー、TOMLRef または TOMLConstRef の場合は値への参照
+			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
+			[[nodiscard]]
+			TOMLConstRvalueElement<Derived> operator [](StringView key) const&&;
 
 			/// @brief 配列の指定したインデックスの値を読み取り専用で参照します。
 			/// @param index インデックス
 			/// @return 値への参照
 			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
 			[[nodiscard]]
-			TOMLConstRef operator [](size_t index) const;
+			TOMLConstRef operator [](size_t index) const&;
+
+			/// @brief 右辺値の配列の指定したインデックスの値を取得します。
+			/// @param index インデックス
+			/// @return TOML の場合は値のコピー、TOMLRef または TOMLConstRef の場合は値への参照
+			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
+			[[nodiscard]]
+			TOMLConstRvalueElement<Derived> operator [](size_t index) const&&;
 
 			/// @brief テーブルの指定したキーの値を読み取り専用で参照します。
 			/// @param key キー（UTF-8）
 			/// @return 値への参照
 			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
 			[[nodiscard]]
-			TOMLConstRef at(const std::string& key) const;
+			TOMLConstRef at(const std::string& key) const&;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー（UTF-8）
+			/// @return TOML の場合は値のコピー、TOMLRef または TOMLConstRef の場合は値への参照
+			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
+			[[nodiscard]]
+			TOMLConstRvalueElement<Derived> at(const std::string& key) const&&;
 
 			/// @brief テーブルの指定したキーの値を読み取り専用で参照します。
 			/// @param key キー
 			/// @return 値への参照
 			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
 			[[nodiscard]]
-			TOMLConstRef at(StringView key) const;
+			TOMLConstRef at(StringView key) const&;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー
+			/// @return TOML の場合は値のコピー、TOMLRef または TOMLConstRef の場合は値への参照
+			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
+			[[nodiscard]]
+			TOMLConstRvalueElement<Derived> at(StringView key) const&&;
 
 			/// @brief 配列の指定したインデックスの値を読み取り専用で参照します。
 			/// @param index インデックス
 			/// @return 値への参照
 			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
 			[[nodiscard]]
-			TOMLConstRef at(size_t index) const;
+			TOMLConstRef at(size_t index) const&;
+
+			/// @brief 右辺値の配列の指定したインデックスの値を取得します。
+			/// @param index インデックス
+			/// @return TOML の場合は値のコピー、TOMLRef または TOMLConstRef の場合は値への参照
+			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
+			[[nodiscard]]
+			TOMLConstRvalueElement<Derived> at(size_t index) const&&;
 
 			/// @brief 値を String として取得します。
 			/// @return 値の文字列
@@ -433,20 +482,22 @@ namespace s3d
 
 			/// @brief 値を TOML 形式の文字列に変換します。
 			/// @return TOML 形式の文字列。無効な値の場合は空文字列
-			/// @throw Error 無効な値を要素に含む場合
+			/// @throw Error 無効な値を配列の要素に含む場合
+			/// @remark 値が無効な値であるテーブルのメンバは出力しません。
 			[[nodiscard]]
 			String format() const;
 
 			/// @brief 値を TOML 形式の UTF-8 文字列に変換します。
 			/// @return TOML 形式の UTF-8 文字列。無効な値の場合は空文字列
-			/// @throw Error 無効な値を要素に含む場合
+			/// @throw Error 無効な値を配列の要素に含む場合
+			/// @remark 値が無効な値であるテーブルのメンバは出力しません。
 			[[nodiscard]]
 			std::string formatUTF8() const;
 
 			/// @brief 値を文字列にフォーマットします。
 			/// @param formatData 文字列バッファ
 			/// @param value 値
-			/// @throw Error 無効な値を要素に含む場合
+			/// @throw Error 無効な値を配列の要素に含む場合
 			friend void Formatter(FormatData& formatData, const Derived& value)
 			{
 				formatData.string.append(value.format());
@@ -481,7 +532,15 @@ namespace s3d
 			/// @remark キーがなければ無効な値を追加します。値が無効な値の場合は空のテーブルにしてから追加します。
 			/// @remark テーブルへの追加は、そのテーブルの要素を指す既存の参照とビューを無効にします。代入の右辺は左辺より先に評価されるため、`toml[U"new"] = toml[U"old"];` の右辺の参照は `"new"` の追加で無効になり得ます。`toml[U"new"] = TOML{ toml[U"old"] };` のように複製してから代入してください。
 			[[nodiscard]]
-			TOMLRef operator [](const std::string& key);
+			TOMLRef operator [](const std::string& key) &;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー（UTF-8）
+			/// @return TOML の場合はムーブした値、TOMLRef の場合は値への参照
+			/// @throw Error 値がテーブルでも無効な値でもない場合
+			/// @remark キーがなければ無効な値を追加します。値が無効な値の場合は空のテーブルにしてから追加します。
+			[[nodiscard]]
+			TOMLRvalueElement<Derived> operator [](const std::string& key) &&;
 
 			/// @brief テーブルの指定したキーの値を参照します。
 			/// @param key キー
@@ -490,35 +549,71 @@ namespace s3d
 			/// @remark キーがなければ無効な値を追加します。値が無効な値の場合は空のテーブルにしてから追加します。
 			/// @remark テーブルへの追加は、そのテーブルの要素を指す既存の参照とビューを無効にします。代入の右辺は左辺より先に評価されるため、`toml[U"new"] = toml[U"old"];` の右辺の参照は `"new"` の追加で無効になり得ます。`toml[U"new"] = TOML{ toml[U"old"] };` のように複製してから代入してください。
 			[[nodiscard]]
-			TOMLRef operator [](StringView key);
+			TOMLRef operator [](StringView key) &;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー
+			/// @return TOML の場合はムーブした値、TOMLRef の場合は値への参照
+			/// @throw Error 値がテーブルでも無効な値でもない場合
+			/// @remark キーがなければ無効な値を追加します。値が無効な値の場合は空のテーブルにしてから追加します。
+			[[nodiscard]]
+			TOMLRvalueElement<Derived> operator [](StringView key) &&;
 
 			/// @brief 配列の指定したインデックスの値を参照します。
 			/// @param index インデックス
 			/// @return 値への参照
 			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
 			[[nodiscard]]
-			TOMLRef operator [](size_t index);
+			TOMLRef operator [](size_t index) &;
+
+			/// @brief 右辺値の配列の指定したインデックスの値を取得します。
+			/// @param index インデックス
+			/// @return TOML の場合はムーブした値、TOMLRef の場合は値への参照
+			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
+			[[nodiscard]]
+			TOMLRvalueElement<Derived> operator [](size_t index) &&;
 
 			/// @brief テーブルの指定したキーの値を参照します。
 			/// @param key キー（UTF-8）
 			/// @return 値への参照
 			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
 			[[nodiscard]]
-			TOMLRef at(const std::string& key);
+			TOMLRef at(const std::string& key) &;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー（UTF-8）
+			/// @return TOML の場合はムーブした値、TOMLRef の場合は値への参照
+			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
+			[[nodiscard]]
+			TOMLRvalueElement<Derived> at(const std::string& key) &&;
 
 			/// @brief テーブルの指定したキーの値を参照します。
 			/// @param key キー
 			/// @return 値への参照
 			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
 			[[nodiscard]]
-			TOMLRef at(StringView key);
+			TOMLRef at(StringView key) &;
+
+			/// @brief 右辺値のテーブルの指定したキーの値を取得します。
+			/// @param key キー
+			/// @return TOML の場合はムーブした値、TOMLRef の場合は値への参照
+			/// @throw Error テーブルでない場合、または指定したキーが存在しない場合
+			[[nodiscard]]
+			TOMLRvalueElement<Derived> at(StringView key) &&;
 
 			/// @brief 配列の指定したインデックスの値を参照します。
 			/// @param index インデックス
 			/// @return 値への参照
 			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
 			[[nodiscard]]
-			TOMLRef at(size_t index);
+			TOMLRef at(size_t index) &;
+
+			/// @brief 右辺値の配列の指定したインデックスの値を取得します。
+			/// @param index インデックス
+			/// @return TOML の場合はムーブした値、TOMLRef の場合は値への参照
+			/// @throw Error 配列でない場合、またはインデックスが範囲外の場合
+			[[nodiscard]]
+			TOMLRvalueElement<Derived> at(size_t index) &&;
 
 			/// @brief 配列の末尾に要素を追加します。
 			/// @param value 追加する値
@@ -571,6 +666,11 @@ namespace s3d
 
 			[[nodiscard]]
 			TOMLValue* getMutableRoot() noexcept;
+
+		private:
+
+			[[nodiscard]]
+			static TOMLRvalueElement<Derived> ToRvalueElement(TOMLRef element);
 		};
 	}
 
@@ -581,7 +681,7 @@ namespace s3d
 	////////////////////////////////////////////////////////////////
 
 	/// @brief TOML の値を所有するクラス
-	/// @remark コピーは値全体を複製します。要素へのアクセスは TOMLRef または TOMLConstRef を返します。それらはこの値が破棄、ムーブ、または再代入されるか、参照先を含む配列またはテーブルに要素が追加または削除されると無効になります。
+	/// @remark コピーは値全体を複製します。要素へのアクセスは TOMLRef または TOMLConstRef を返します。ただし右辺値の TOML に対する `operator []` と `at()` は、要素の値を持つ TOML を返します。TOMLRef と TOMLConstRef はこの値が破棄、ムーブ、または再代入されるか、参照先を含む配列またはテーブルに要素が追加または削除されると無効になります。
 	class TOML final : public detail::TOMLMutableMixin<TOML>
 	{
 	public:
