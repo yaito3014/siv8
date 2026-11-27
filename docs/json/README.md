@@ -66,6 +66,34 @@ JSON readSettings()
 }
 ```
 
+Pass handles, not `JSON`, to functions that work on part of a document. A
+`JSONConstRef` parameter taken by value accepts a `JSON`, a `JSONRef` or a
+`JSONConstRef` without copying, whereas a `const JSON&` parameter copies the
+whole subtree when given a child. A `JSONRef` parameter accepts a non-const
+`JSON` variable or a `JSONRef` and edits the value it refers to; a temporary
+`JSON` does not convert to `JSONRef`.
+
+```cpp
+int32 Total(const JSONConstRef scores)
+{
+    int32 total = 0;
+    for (const auto& score : scores.arrayView())
+    {
+        total += score.get<int32>();
+    }
+    return total;
+}
+
+void Clear(JSONRef scores)
+{
+    scores = JSON::EmptyArray();
+}
+
+JSON ranking = JSON::Load(U"ranking.json");
+const int32 total = Total(ranking[U"scores"]);
+Clear(ranking[U"scores"]);
+```
+
 Do not retain a handle into a temporary root. `swap()` on two `JSONRef`s
 exchanges the values they refer to; `JSON::swap()` exchanges owned values. For a
 same-object copy into a new key, write
