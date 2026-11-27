@@ -576,6 +576,12 @@ namespace s3d
 			lhs.swap(rhs);
 		}
 
+		/// @brief 値への参照に変換します。
+		/// @return 値への参照
+		/// @remark 一時オブジェクトからは変換できません。
+		[[nodiscard]]
+		operator JSONRef() & noexcept SIV3D_LIFETIMEBOUND;
+
 		/// @brief JSON 文字列をパースします。
 		/// @param content JSON 文字列 (UTF-8)
 		/// @param pathHint エラー位置に使う入力名のヒント
@@ -723,6 +729,7 @@ namespace s3d
 
 	/// @brief JSON の値の要素を参照するクラス。
 	/// @remark 値を所有しません。コピーは同じ要素を参照し、代入は参照先の値を置き換えます。
+	/// @remark 関数の引数に使うと、`JSON` の変数と `JSONRef` をコピーせずに受け取り、参照先を編集できます。
 	/// @remark 参照先を含む値の破棄、代入、要素の追加・削除で無効になることがあります。独立した値が必要な場合は `JSON` にコピーしてください。
 	class JSONRef final : public detail::JSONMutableMixin<JSONRef>
 	{
@@ -805,6 +812,7 @@ namespace s3d
 
 	/// @brief JSON の値の要素を読み取り専用で参照するクラス。
 	/// @remark 値を所有しません。コピーは同じ要素を参照します。
+	/// @remark 読み取り専用の関数の引数に使うと、`JSON`、`JSONRef`、`JSONConstRef` をコピーせずに受け取れます。`const JSON&` の引数に要素を渡すと、要素全体を複製します。
 	/// @remark 参照先を含む値の破棄、代入、要素の追加・削除で無効になることがあります。独立した値が必要な場合は `JSON` にコピーしてください。
 	class JSONConstRef final : public detail::JSONMixin<JSONConstRef>
 	{

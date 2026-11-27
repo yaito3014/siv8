@@ -774,3 +774,33 @@ TEST_CASE("JSON.objectView")
 	CHECK_THROWS_AS(JSON(1).objectView(), Error);
 	CHECK_THROWS_AS(std::as_const(object)[U"z"].objectView(), Error);
 }
+
+TEST_CASE("JSON.handleParameters")
+{
+	static_assert(std::is_nothrow_convertible_v<JSON&, JSONRef>);
+	static_assert(not std::is_convertible_v<const JSON&, JSONRef>);
+	static_assert(not std::is_convertible_v<JSON&&, JSONRef>);
+	static_assert(not std::is_convertible_v<JSONConstRef, JSONRef>);
+	static_assert(std::is_nothrow_convertible_v<JSON&, JSONConstRef>);
+	static_assert(std::is_nothrow_convertible_v<const JSON&, JSONConstRef>);
+	static_assert(std::is_nothrow_convertible_v<JSONRef, JSONConstRef>);
+
+	const auto setFlag = [](JSONRef json) { json[U"flag"] = true; };
+	const auto readFlag = [](const JSONConstRef json) { return json[U"flag"].get<bool>(); };
+
+	JSON root = JSON::Parse(R"({"child":{}})");
+	setFlag(root);
+	setFlag(root[U"child"]);
+	CHECK(root == JSON::Parse(R"({"child":{"flag":true},"flag":true})"));
+	CHECK(readFlag(root));
+	CHECK(readFlag(root[U"child"]));
+	CHECK(readFlag(std::as_const(root)[U"child"]));
+
+	const JSONRef rootRef = root;
+	rootRef = JSON::Parse("[1]");
+	CHECK(root == JSON::Parse("[1]"));
+
+	const JSONConstRef rootView = root;
+	root[0] = 2;
+	CHECK(rootView[0].get<int32>() == 2);
+}

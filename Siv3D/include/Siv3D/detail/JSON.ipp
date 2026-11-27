@@ -104,6 +104,11 @@ namespace s3d
 		return m_json_ref;
 	}
 
+	inline JSON::operator JSONRef() & noexcept
+	{
+		return JSONRef{ m_json };
+	}
+
 	inline JSONConstRef::JSONConstRef(const detail::JSONBase& json_ref)
 		: m_json_ref{ json_ref } {}
 
