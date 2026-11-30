@@ -29,7 +29,6 @@ namespace s3d
 			U"NumberUint"_sv,
 			U"NumberFloat"_sv,
 			U"Binary"_sv,
-			U"Invalid"_sv,
 		};
 	}
 

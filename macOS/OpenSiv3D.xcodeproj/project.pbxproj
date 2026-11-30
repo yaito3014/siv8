@@ -3271,14 +3271,13 @@
 		F9E5FC462BC1AA820081A4F7 /* SivSIMDMath.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E5FC442BC1AA820081A4F7 /* SivSIMDMath.cpp */; };
 		F9E5FCD22BC3AD410081A4F7 /* JSON.hpp in Headers */ = {isa = PBXBuildFile; fileRef = F9E5FCD02BC3AD400081A4F7 /* JSON.hpp */; };
 		F9E5FCD32BC3AD410081A4F7 /* JSONValueType.hpp in Headers */ = {isa = PBXBuildFile; fileRef = F9E5FCD12BC3AD400081A4F7 /* JSONValueType.hpp */; };
+		03B91A018F66DC36B9DBC082 /* JSONParseErrorReason.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 0AB40684DFD80BADD436EF08 /* JSONParseErrorReason.hpp */; };
 		F9E5FCD52BC3AD580081A4F7 /* JSON.ipp in Headers */ = {isa = PBXBuildFile; fileRef = F9E5FCD42BC3AD580081A4F7 /* JSON.ipp */; };
 		F9E5FCDA2BC3AD820081A4F7 /* SivJSONValueType.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E5FCD62BC3AD820081A4F7 /* SivJSONValueType.cpp */; };
 		F9E5FCDB2BC3AD820081A4F7 /* SivJSON.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E5FCD82BC3AD820081A4F7 /* SivJSON.cpp */; };
 		F9E5FCE12BC59E610081A4F7 /* Test_JSON.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E5FCE02BC59E610081A4F7 /* Test_JSON.cpp */; };
 		F9E5FCE42BC59E7E0081A4F7 /* SivParse.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E5FCE22BC59E7E0081A4F7 /* SivParse.cpp */; };
-		F9E5FCE72BC59EA00081A4F7 /* JSONIterator.hpp in Headers */ = {isa = PBXBuildFile; fileRef = F9E5FCE52BC59EA00081A4F7 /* JSONIterator.hpp */; };
 		F9E5FCE82BC59EA00081A4F7 /* JSONPointer.hpp in Headers */ = {isa = PBXBuildFile; fileRef = F9E5FCE62BC59EA00081A4F7 /* JSONPointer.hpp */; };
-		F9E5FCEB2BC59EB50081A4F7 /* SivJSONIterator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E5FCE92BC59EB50081A4F7 /* SivJSONIterator.cpp */; };
 		F9E786DA2EF1270100855B2F /* YAxisOrientation.h in Headers */ = {isa = PBXBuildFile; fileRef = F9E786D92EF1270100855B2F /* YAxisOrientation.h */; };
 		F9E794232C118681002615BA /* MetalVertexBufferManager2D.mm in Sources */ = {isa = PBXBuildFile; fileRef = F9E794222C118681002615BA /* MetalVertexBufferManager2D.mm */; };
 		F9E794262C1203A3002615BA /* SivCircle.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F9E794242C1203A3002615BA /* SivCircle.cpp */; };
@@ -6908,15 +6907,14 @@
 		F9E5FC442BC1AA820081A4F7 /* SivSIMDMath.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SivSIMDMath.cpp; sourceTree = "<group>"; };
 		F9E5FCD02BC3AD400081A4F7 /* JSON.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = JSON.hpp; sourceTree = "<group>"; };
 		F9E5FCD12BC3AD400081A4F7 /* JSONValueType.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = JSONValueType.hpp; sourceTree = "<group>"; };
+		0AB40684DFD80BADD436EF08 /* JSONParseErrorReason.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = JSONParseErrorReason.hpp; sourceTree = "<group>"; };
 		F9E5FCD42BC3AD580081A4F7 /* JSON.ipp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = JSON.ipp; sourceTree = "<group>"; };
 		F9E5FCD62BC3AD820081A4F7 /* SivJSONValueType.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SivJSONValueType.cpp; sourceTree = "<group>"; };
 		F9E5FCD82BC3AD820081A4F7 /* SivJSON.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SivJSON.cpp; sourceTree = "<group>"; };
 		F9E5FCDE2BC3ADD10081A4F7 /* json.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = json.hpp; sourceTree = "<group>"; };
 		F9E5FCE02BC59E610081A4F7 /* Test_JSON.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Test_JSON.cpp; sourceTree = "<group>"; };
 		F9E5FCE22BC59E7E0081A4F7 /* SivParse.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SivParse.cpp; sourceTree = "<group>"; };
-		F9E5FCE52BC59EA00081A4F7 /* JSONIterator.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = JSONIterator.hpp; sourceTree = "<group>"; };
 		F9E5FCE62BC59EA00081A4F7 /* JSONPointer.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = JSONPointer.hpp; sourceTree = "<group>"; };
-		F9E5FCE92BC59EB50081A4F7 /* SivJSONIterator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SivJSONIterator.cpp; sourceTree = "<group>"; };
 		F9E786D92EF1270100855B2F /* YAxisOrientation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = YAxisOrientation.h; sourceTree = "<group>"; };
 		F9E794222C118681002615BA /* MetalVertexBufferManager2D.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = MetalVertexBufferManager2D.mm; sourceTree = "<group>"; };
 		F9E794242C1203A3002615BA /* SivCircle.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = SivCircle.cpp; sourceTree = "<group>"; };
@@ -8434,7 +8432,7 @@
 				F9070BF92B9F175000383E4D /* IWriter.hpp */,
 				F95122452CB8236100151291 /* JoinStyle.hpp */,
 				F9E5FCD02BC3AD400081A4F7 /* JSON.hpp */,
-				F9E5FCE52BC59EA00081A4F7 /* JSONIterator.hpp */,
+				0AB40684DFD80BADD436EF08 /* JSONParseErrorReason.hpp */,
 				F9E5FCE62BC59EA00081A4F7 /* JSONPointer.hpp */,
 				F902E0D92E9E5EDE002C6B92 /* JSONSerialization.hpp */,
 				F9E5FCD12BC3AD400081A4F7 /* JSONValueType.hpp */,
@@ -9343,7 +9341,6 @@
 				F99881D52F57389500C8991D /* IPv4Endpoint */,
 				F95122482CB8237900151291 /* JoinStyle */,
 				F9E5FCD92BC3AD820081A4F7 /* JSON */,
-				F9E5FCEA2BC59EB50081A4F7 /* JSONIterator */,
 				F902E0D72E9E5ECD002C6B92 /* JSONSerialization */,
 				F9E5FCD72BC3AD820081A4F7 /* JSONValueType */,
 				F98605D62BE4BE80006A4C0F /* Keyboard */,
@@ -14730,14 +14727,6 @@
 			path = Parse;
 			sourceTree = "<group>";
 		};
-		F9E5FCEA2BC59EB50081A4F7 /* JSONIterator */ = {
-			isa = PBXGroup;
-			children = (
-				F9E5FCE92BC59EB50081A4F7 /* SivJSONIterator.cpp */,
-			);
-			path = JSONIterator;
-			sourceTree = "<group>";
-		};
 		F9E794252C1203A3002615BA /* Circle */ = {
 			isa = PBXGroup;
 			children = (
@@ -15121,7 +15110,6 @@
 				F9528B1E2BAFB65000222F45 /* Base64Value.ipp in Headers */,
 				F9528C632BC05B0200222F45 /* ImagePixelFormat.hpp in Headers */,
 				F98601EE2BCFBB53006A4C0F /* SkMasks.h in Headers */,
-				F9E5FCE72BC59EA00081A4F7 /* JSONIterator.hpp in Headers */,
 				F97203162BF09DD9000E21DD /* EngineOption.hpp in Headers */,
 				F980C42D2C00D2B500A86B68 /* TriangleFillMode.hpp in Headers */,
 				F986059A2BE3314D006A4C0F /* CCursorStyle.hpp in Headers */,
@@ -16029,6 +16017,7 @@
 				F99881CC2F57182A00C8991D /* IPv4Address.ipp in Headers */,
 				F986F8B82BC843E0006A4C0F /* MatchResults.ipp in Headers */,
 				F9E5FCD32BC3AD410081A4F7 /* JSONValueType.hpp in Headers */,
+				03B91A018F66DC36B9DBC082 /* JSONParseErrorReason.hpp in Headers */,
 				F980C4A92C0F6D2C00A86B68 /* MetalRenderPipelineState.hpp in Headers */,
 				F980C48E2C04B41300A86B68 /* ConstantBuffer.hpp in Headers */,
 				F9D41CFB2C9FD81F00290998 /* OffsetCircular.ipp in Headers */,
@@ -17783,7 +17772,6 @@
 				F933ACF82E54A2A2005624D7 /* MSDFGlyphRenderer.cpp in Sources */,
 				F9070DE22B9F175E00383E4D /* SivParseInt.cpp in Sources */,
 				F91D41452F5DA84F00E7FEEF /* SivDialog_macOS.mm in Sources */,
-				F9E5FCEB2BC59EB50081A4F7 /* SivJSONIterator.cpp in Sources */,
 				F943AACB2E2A09BB001B4D43 /* SivDrawableText.cpp in Sources */,
 				F9070DB92B9F175E00383E4D /* SivConsole.cpp in Sources */,
 				F9E794392C12DA78002615BA /* SivLine.cpp in Sources */,

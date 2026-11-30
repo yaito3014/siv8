@@ -539,9 +539,11 @@
 // JSON の値の種類 | JSON value type
 # include <Siv3D/JSONValueType.hpp>
 
+// JSON の読み込みエラー | JSON read error
+# include <Siv3D/JSONParseErrorReason.hpp>
+
 // JSON データの読み書き | JSON reader/writer
 # include <Siv3D/JSON.hpp>
-# include <Siv3D/JSONIterator.hpp>
 # include <Siv3D/JSONPointer.hpp> // ToDo
 
 //// JSON データの検証 | JSON validation

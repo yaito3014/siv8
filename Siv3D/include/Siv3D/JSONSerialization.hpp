@@ -37,622 +37,814 @@
 # include "UUIDValue.hpp"
 # include "InputGroups.hpp"
 
-////////////////////////////////////////////////////////////////
-//
-//	int128
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::int128>
+namespace s3d
 {
-	static void to_json(s3d::JSON::json_base& j, const s3d::int128& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::int128& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	uint128
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::uint128>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::uint128& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::uint128& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	BigInt
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::BigInt>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::BigInt& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::BigInt& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	BigFloat
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::BigFloat>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::BigFloat& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::BigFloat& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	HalfFloat
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::HalfFloat>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::HalfFloat& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::HalfFloat& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Date
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Date>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Date& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Date& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	DateTime
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::DateTime>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::DateTime& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::DateTime& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	MD5Value
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::MD5Value>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::MD5Value& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::MD5Value& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Mat3x2
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Mat3x2>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Mat3x2& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Mat3x2& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Mat3x3
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Mat3x3>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Mat3x3& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Mat3x3& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	TriangleIndex
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::TriangleIndex>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::TriangleIndex& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::TriangleIndex& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	TriangleIndex32
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::TriangleIndex32>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::TriangleIndex32& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::TriangleIndex32& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Shape2D
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Shape2D>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Shape2D& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Shape2D& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	UUIDValue
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::UUIDValue>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::UUIDValue& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::UUIDValue& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Input
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Input>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Input& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Input& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	InputCombination
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::InputCombination>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::InputCombination& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::InputCombination& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	InputGroup
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::InputGroup>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::InputGroup& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::InputGroup& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Float2
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Float2>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Float2& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Float2& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Float3
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Float3>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Float3& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Float3& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Vec3
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Vec3>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Vec3& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Vec3& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Float4
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Float4>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Float4& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Float4& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Vec4
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Vec4>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Vec4& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Vec4& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	Color
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::Color>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Color& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Color& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	ColorF
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::ColorF>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::ColorF& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::ColorF& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	HSV
-//
-////////////////////////////////////////////////////////////////
-
-template <>
-struct JSONSerializer<s3d::HSV>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::HSV& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::HSV& value);
-};
-
-////////////////////////////////////////////////////////////////
-//
-//	CircularBase
-//
-////////////////////////////////////////////////////////////////
-
-template <s3d::Concept::FloatingPoint Float, s3d::int32 Oclock>
-struct JSONSerializer<s3d::CircularBase<Float, Oclock>>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::CircularBase<Float, Oclock>& value)
+	namespace detail
 	{
-		j = { { "r", value.r },{ "theta", value.theta } };
+		[[nodiscard]]
+		JSON JSONObject(std::initializer_list<JSONMember> members);
+
+		[[nodiscard]]
+		const JSON* JSONFindMember(const JSON& json, StringView key) noexcept;
+
+		[[nodiscard]]
+		inline bool JSONReadMembers(const JSON&) noexcept
+		{
+			return true;
+		}
+
+		/// @brief オブジェクトの各キーの値を読み取ります。キーと出力先の組を順に渡します。
+		/// @return すべての値を読み取れた場合 true, それ以外の場合は false
+		template <class Type, class... Rest>
+		[[nodiscard]]
+		bool JSONReadMembers(const JSON& json, const StringView key, Type& dst, Rest&&... rest)
+		{
+			const JSON* member = JSONFindMember(json, key);
+
+			if (not member)
+			{
+				return false;
+			}
+
+			if (auto value = member->getOpt<Type>())
+			{
+				dst = *std::move(value);
+				return JSONReadMembers(json, std::forward<Rest>(rest)...);
+			}
+
+			return false;
+		}
 	}
 
-	static void from_json(const s3d::JSON::json_base& j, s3d::CircularBase<Float, Oclock>& value)
+	////////////////////////////////////////////////////////////////
+	//
+	//	int128
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<int128>
 	{
-		j.at("r").get_to(value.r);
-		j.at("theta").get_to(value.theta);
-	}
-};
+		[[nodiscard]]
+		static JSON ToJSON(const int128& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	OffsetCircularBase
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<int128> FromJSONOpt(const JSON& json);
+	};
 
-template <s3d::Concept::FloatingPoint Float, s3d::int32 Oclock>
-struct JSONSerializer<s3d::OffsetCircularBase<Float, Oclock>>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::OffsetCircularBase<Float, Oclock>& value)
+	////////////////////////////////////////////////////////////////
+	//
+	//	uint128
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<uint128>
 	{
-		j = { { "center", value.center }, { "r", value.r }, { "theta", value.theta } };
-	}
+		[[nodiscard]]
+		static JSON ToJSON(const uint128& value);
 
-	static void from_json(const s3d::JSON::json_base& j, s3d::OffsetCircularBase<Float, Oclock>& value)
+		[[nodiscard]]
+		static Optional<uint128> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	BigInt
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<BigInt>
 	{
-		j.at("center").get_to(value.center);
-		j.at("r").get_to(value.r);
-		j.at("theta").get_to(value.theta);
-	}
-};
+		[[nodiscard]]
+		static JSON ToJSON(const BigInt& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	CylindricalBase
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<BigInt> FromJSONOpt(const JSON& json);
+	};
 
-template <s3d::Concept::FloatingPoint Float>
-struct JSONSerializer<s3d::CylindricalBase<Float>>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::CylindricalBase<Float>& value)
+	////////////////////////////////////////////////////////////////
+	//
+	//	BigFloat
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<BigFloat>
 	{
-		j = { { "r", value.r }, { "phi", value.phi }, { "y", value.y } };
-	}
+		[[nodiscard]]
+		static JSON ToJSON(const BigFloat& value);
 
-	static void from_json(const s3d::JSON::json_base& j, s3d::CylindricalBase<Float>& value)
+		[[nodiscard]]
+		static Optional<BigFloat> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	HalfFloat
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<HalfFloat>
 	{
-		j.at("r").get_to(value.r);
-		j.at("phi").get_to(value.phi);
-		j.at("y").get_to(value.y);
-	}
-};
+		[[nodiscard]]
+		static JSON ToJSON(const HalfFloat& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	SphericalBase
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<HalfFloat> FromJSONOpt(const JSON& json);
+	};
 
-template <s3d::Concept::FloatingPoint Float>
-struct JSONSerializer<s3d::SphericalBase<Float>>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::SphericalBase<Float>& value)
+	////////////////////////////////////////////////////////////////
+	//
+	//	Date
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Date>
 	{
-		j = { { "r", value.r }, { "theta", value.theta }, { "phi", value.phi } };
-	}
+		[[nodiscard]]
+		static JSON ToJSON(const Date& value);
 
-	static void from_json(const s3d::JSON::json_base& j, s3d::SphericalBase<Float>& value)
+		[[nodiscard]]
+		static Optional<Date> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	DateTime
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<DateTime>
 	{
-		j.at("r").get_to(value.r);
-		j.at("theta").get_to(value.theta);
-		j.at("phi").get_to(value.phi);
-	}
-};
+		[[nodiscard]]
+		static JSON ToJSON(const DateTime& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	Point
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<DateTime> FromJSONOpt(const JSON& json);
+	};
 
-template <>
-struct JSONSerializer<s3d::Point>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Point& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Point& value);
-};
+	////////////////////////////////////////////////////////////////
+	//
+	//	MD5Value
+	//
+	////////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////////
-//
-//	Vec2
-//
-////////////////////////////////////////////////////////////////
+	template <>
+	struct JSONSerializer<MD5Value>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const MD5Value& value);
 
-template <>
-struct JSONSerializer<s3d::Vec2>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Vec2& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Vec2& value);
-};
+		[[nodiscard]]
+		static Optional<MD5Value> FromJSONOpt(const JSON& json);
+	};
 
-////////////////////////////////////////////////////////////////
-//
-//	Line
-//
-////////////////////////////////////////////////////////////////
+	////////////////////////////////////////////////////////////////
+	//
+	//	Mat3x2
+	//
+	////////////////////////////////////////////////////////////////
 
-template <>
-struct JSONSerializer<s3d::Line>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Line& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Line& value);
-};
+	template <>
+	struct JSONSerializer<Mat3x2>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Mat3x2& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	LineString
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<Mat3x2> FromJSONOpt(const JSON& json);
+	};
 
-template <>
-struct JSONSerializer<s3d::LineString>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::LineString& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::LineString& value);
-};
+	////////////////////////////////////////////////////////////////
+	//
+	//	Mat3x3
+	//
+	////////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////////
-//
-//	Bezier2
-//
-////////////////////////////////////////////////////////////////
+	template <>
+	struct JSONSerializer<Mat3x3>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Mat3x3& value);
 
-template <>
-struct JSONSerializer<s3d::Bezier2>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Bezier2& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Bezier2& value);
-};
+		[[nodiscard]]
+		static Optional<Mat3x3> FromJSONOpt(const JSON& json);
+	};
 
-////////////////////////////////////////////////////////////////
-//
-//	Bezier3
-//
-////////////////////////////////////////////////////////////////
+	////////////////////////////////////////////////////////////////
+	//
+	//	TriangleIndex
+	//
+	////////////////////////////////////////////////////////////////
 
-template <>
-struct JSONSerializer<s3d::Bezier3>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Bezier3& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Bezier3& value);
-};
+	template <>
+	struct JSONSerializer<TriangleIndex>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const TriangleIndex& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	Rect
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<TriangleIndex> FromJSONOpt(const JSON& json);
+	};
 
-template <>
-struct JSONSerializer<s3d::Rect>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Rect& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Rect& value);
-};
+	////////////////////////////////////////////////////////////////
+	//
+	//	TriangleIndex32
+	//
+	////////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////////
-//
-//	RectF
-//
-////////////////////////////////////////////////////////////////
+	template <>
+	struct JSONSerializer<TriangleIndex32>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const TriangleIndex32& value);
 
-template <>
-struct JSONSerializer<s3d::RectF>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::RectF& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::RectF& value);
-};
+		[[nodiscard]]
+		static Optional<TriangleIndex32> FromJSONOpt(const JSON& json);
+	};
 
-////////////////////////////////////////////////////////////////
-//
-//	Circle
-//
-////////////////////////////////////////////////////////////////
+	////////////////////////////////////////////////////////////////
+	//
+	//	Shape2D
+	//
+	////////////////////////////////////////////////////////////////
 
-template <>
-struct JSONSerializer<s3d::Circle>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Circle& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Circle& value);
-};
+	template <>
+	struct JSONSerializer<Shape2D>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Shape2D& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	Ellipse
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<Shape2D> FromJSONOpt(const JSON& json);
+	};
 
-template <>
-struct JSONSerializer<s3d::Ellipse>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Ellipse& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Ellipse& value);
-};
+	////////////////////////////////////////////////////////////////
+	//
+	//	UUIDValue
+	//
+	////////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////////
-//
-//	SuperEllipse
-//
-////////////////////////////////////////////////////////////////
+	template <>
+	struct JSONSerializer<UUIDValue>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const UUIDValue& value);
 
-template <>
-struct JSONSerializer<s3d::SuperEllipse>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::SuperEllipse& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::SuperEllipse& value);
-};
+		[[nodiscard]]
+		static Optional<UUIDValue> FromJSONOpt(const JSON& json);
+	};
 
-////////////////////////////////////////////////////////////////
-//
-//	Triangle
-//
-////////////////////////////////////////////////////////////////
+	////////////////////////////////////////////////////////////////
+	//
+	//	Input
+	//
+	////////////////////////////////////////////////////////////////
 
-template <>
-struct JSONSerializer<s3d::Triangle>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Triangle& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Triangle& value);
-};
+	template <>
+	struct JSONSerializer<Input>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Input& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	Quad
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<Input> FromJSONOpt(const JSON& json);
+	};
 
-template <>
-struct JSONSerializer<s3d::Quad>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Quad& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Quad& value);
-};
+	////////////////////////////////////////////////////////////////
+	//
+	//	InputCombination
+	//
+	////////////////////////////////////////////////////////////////
 
-////////////////////////////////////////////////////////////////
-//
-//	RoundRect
-//
-////////////////////////////////////////////////////////////////
+	template <>
+	struct JSONSerializer<InputCombination>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const InputCombination& value);
 
-template <>
-struct JSONSerializer<s3d::RoundRect>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::RoundRect& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::RoundRect& value);
-};
+		[[nodiscard]]
+		static Optional<InputCombination> FromJSONOpt(const JSON& json);
+	};
 
-////////////////////////////////////////////////////////////////
-//
-//	Polygon
-//
-////////////////////////////////////////////////////////////////
+	////////////////////////////////////////////////////////////////
+	//
+	//	InputGroup
+	//
+	////////////////////////////////////////////////////////////////
 
-template <>
-struct JSONSerializer<s3d::Polygon>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::Polygon& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::Polygon& value);
-};
+	template <>
+	struct JSONSerializer<InputGroup>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const InputGroup& value);
 
-////////////////////////////////////////////////////////////////
-//
-//	MultiPolygon
-//
-////////////////////////////////////////////////////////////////
+		[[nodiscard]]
+		static Optional<InputGroup> FromJSONOpt(const JSON& json);
+	};
 
-template <>
-struct JSONSerializer<s3d::MultiPolygon>
-{
-	static void to_json(s3d::JSON::json_base& j, const s3d::MultiPolygon& value);
-	static void from_json(const s3d::JSON::json_base& j, s3d::MultiPolygon& value);
-};
+	////////////////////////////////////////////////////////////////
+	//
+	//	Float2
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Float2>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Float2& value);
+
+		[[nodiscard]]
+		static Optional<Float2> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Float3
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Float3>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Float3& value);
+
+		[[nodiscard]]
+		static Optional<Float3> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Vec3
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Vec3>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Vec3& value);
+
+		[[nodiscard]]
+		static Optional<Vec3> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Float4
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Float4>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Float4& value);
+
+		[[nodiscard]]
+		static Optional<Float4> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Vec4
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Vec4>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Vec4& value);
+
+		[[nodiscard]]
+		static Optional<Vec4> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Color
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Color>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Color& value);
+
+		[[nodiscard]]
+		static Optional<Color> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	ColorF
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<ColorF>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const ColorF& value);
+
+		[[nodiscard]]
+		static Optional<ColorF> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	HSV
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<HSV>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const HSV& value);
+
+		[[nodiscard]]
+		static Optional<HSV> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	CircularBase
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <Concept::FloatingPoint Float, int32 Oclock>
+	struct JSONSerializer<CircularBase<Float, Oclock>>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const CircularBase<Float, Oclock>& value)
+		{
+			return detail::JSONObject({ { U"r", value.r }, { U"theta", value.theta } });
+		}
+
+		[[nodiscard]]
+		static Optional<CircularBase<Float, Oclock>> FromJSONOpt(const JSON& json)
+		{
+			CircularBase<Float, Oclock> value;
+
+			if (detail::JSONReadMembers(json, U"r", value.r, U"theta", value.theta))
+			{
+				return value;
+			}
+
+			return none;
+		}
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	OffsetCircularBase
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <Concept::FloatingPoint Float, int32 Oclock>
+	struct JSONSerializer<OffsetCircularBase<Float, Oclock>>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const OffsetCircularBase<Float, Oclock>& value)
+		{
+			return detail::JSONObject({ { U"center", value.center }, { U"r", value.r }, { U"theta", value.theta } });
+		}
+
+		[[nodiscard]]
+		static Optional<OffsetCircularBase<Float, Oclock>> FromJSONOpt(const JSON& json)
+		{
+			OffsetCircularBase<Float, Oclock> value;
+
+			if (detail::JSONReadMembers(json, U"center", value.center, U"r", value.r, U"theta", value.theta))
+			{
+				return value;
+			}
+
+			return none;
+		}
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	CylindricalBase
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <Concept::FloatingPoint Float>
+	struct JSONSerializer<CylindricalBase<Float>>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const CylindricalBase<Float>& value)
+		{
+			return detail::JSONObject({ { U"r", value.r }, { U"phi", value.phi }, { U"y", value.y } });
+		}
+
+		[[nodiscard]]
+		static Optional<CylindricalBase<Float>> FromJSONOpt(const JSON& json)
+		{
+			CylindricalBase<Float> value;
+
+			if (detail::JSONReadMembers(json, U"r", value.r, U"phi", value.phi, U"y", value.y))
+			{
+				return value;
+			}
+
+			return none;
+		}
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	SphericalBase
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <Concept::FloatingPoint Float>
+	struct JSONSerializer<SphericalBase<Float>>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const SphericalBase<Float>& value)
+		{
+			return detail::JSONObject({ { U"r", value.r }, { U"theta", value.theta }, { U"phi", value.phi } });
+		}
+
+		[[nodiscard]]
+		static Optional<SphericalBase<Float>> FromJSONOpt(const JSON& json)
+		{
+			SphericalBase<Float> value;
+
+			if (detail::JSONReadMembers(json, U"r", value.r, U"theta", value.theta, U"phi", value.phi))
+			{
+				return value;
+			}
+
+			return none;
+		}
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Point
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Point>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Point& value);
+
+		[[nodiscard]]
+		static Optional<Point> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Vec2
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Vec2>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Vec2& value);
+
+		[[nodiscard]]
+		static Optional<Vec2> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Line
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Line>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Line& value);
+
+		[[nodiscard]]
+		static Optional<Line> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	LineString
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<LineString>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const LineString& value);
+
+		[[nodiscard]]
+		static Optional<LineString> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Bezier2
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Bezier2>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Bezier2& value);
+
+		[[nodiscard]]
+		static Optional<Bezier2> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Bezier3
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Bezier3>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Bezier3& value);
+
+		[[nodiscard]]
+		static Optional<Bezier3> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Rect
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Rect>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Rect& value);
+
+		[[nodiscard]]
+		static Optional<Rect> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	RectF
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<RectF>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const RectF& value);
+
+		[[nodiscard]]
+		static Optional<RectF> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Circle
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Circle>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Circle& value);
+
+		[[nodiscard]]
+		static Optional<Circle> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Ellipse
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Ellipse>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Ellipse& value);
+
+		[[nodiscard]]
+		static Optional<Ellipse> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	SuperEllipse
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<SuperEllipse>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const SuperEllipse& value);
+
+		[[nodiscard]]
+		static Optional<SuperEllipse> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Triangle
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Triangle>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Triangle& value);
+
+		[[nodiscard]]
+		static Optional<Triangle> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Quad
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Quad>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Quad& value);
+
+		[[nodiscard]]
+		static Optional<Quad> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	RoundRect
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<RoundRect>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const RoundRect& value);
+
+		[[nodiscard]]
+		static Optional<RoundRect> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	Polygon
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<Polygon>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const Polygon& value);
+
+		[[nodiscard]]
+		static Optional<Polygon> FromJSONOpt(const JSON& json);
+	};
+
+	////////////////////////////////////////////////////////////////
+	//
+	//	MultiPolygon
+	//
+	////////////////////////////////////////////////////////////////
+
+	template <>
+	struct JSONSerializer<MultiPolygon>
+	{
+		[[nodiscard]]
+		static JSON ToJSON(const MultiPolygon& value);
+
+		[[nodiscard]]
+		static Optional<MultiPolygon> FromJSONOpt(const JSON& json);
+	};
+}

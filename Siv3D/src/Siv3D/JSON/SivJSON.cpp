@@ -9,143 +9,1075 @@
 //
 //-----------------------------------------------
 
+# include <charconv>
+# include <cmath>
 # include <Siv3D/JSON.hpp>
-# include <Siv3D/JSONIterator.hpp>
 # include <Siv3D/Unicode.hpp>
-# include <Siv3D/FormatLiteral.hpp>
 # include <Siv3D/Demangle.hpp>
 # include <Siv3D/Error.hpp>
+# include <Siv3D/Error/ParseError.hpp>
+# include <Siv3D/FormatData.hpp>
 # include <Siv3D/TextFileWriter.hpp>
 # include <Siv3D/BinaryFileReader.hpp>
+SIV3D_DISABLE_MSVC_WARNINGS_PUSH(26819)
+# include <ThirdParty/nlohmann/json.hpp>
+SIV3D_DISABLE_MSVC_WARNINGS_POP()
 
 namespace s3d
 {
+	namespace detail
+	{
+		struct JSONAccess
+		{
+			using Value = decltype(JSON::m_value);
+
+			[[nodiscard]]
+			static Value& Get(JSON& json) noexcept
+			{
+				return json.m_value;
+			}
+
+			[[nodiscard]]
+			static const Value& Get(const JSON& json) noexcept
+			{
+				return json.m_value;
+			}
+		};
+	}
+
 	namespace
 	{
+		using detail::JSONAccess;
+
+		using Base = nlohmann::ordered_json;
+
+		enum class Index : size_t { Null, Bool, Int, Uint, Float, String, Array, Object, Binary };
+
 		[[nodiscard]]
-		static JSON JSONErrorResult(const AllowExceptions allowExceptions, const char* message)
+		constexpr Index IndexOf(const JSON& json) noexcept
 		{
-			if (allowExceptions)
+			return static_cast<Index>(JSONAccess::Get(json).index());
+		}
+
+		template <class Object>
+		[[nodiscard]]
+		auto Find(Object& object, const StringView key) noexcept -> decltype(&object.front().value)
+		{
+			for (auto& member : object)
 			{
-				throw Error{ message };
+				if (StringView{ member.key } == key)
+				{
+					return &member.value;
+				}
 			}
-			return JSON::Invalid();
+
+			return nullptr;
 		}
 
 		[[nodiscard]]
-		static JSON ReadJSON(IReader& reader, const AllowExceptions allowExceptions)
+		bool IsValidCodePoint(const char32 ch) noexcept
 		{
+			return ((ch < 0xD800) || ((0xDFFF < ch) && (ch <= 0x10FFFF)));
+		}
+
+		[[noreturn]]
+		void ThrowInvalidCodePoint()
+		{
+			throw Error{ "JSON: string contains an invalid code point" };
+		}
+
+		[[nodiscard]]
+		std::string ToUTF8Checked(const String& s)
+		{
+			if (not Unicode::ValidateUTF32(std::u32string_view{ s.data(), s.size() }))
+			{
+				ThrowInvalidCodePoint();
+			}
+
+			return s.toUTF8();
+		}
+
+		////////////////////////////////////////////////////////////////
+		//
+		//	Parsing
+		//
+		////////////////////////////////////////////////////////////////
+
+		[[nodiscard]]
+		String ExceptionMessage(const nlohmann::ordered_json::exception& e, const bool hasLines)
+		{
+			std::string_view message = e.what();
+
+			if (const size_t pos = message.find("] "); pos != std::string_view::npos)
+			{
+				message.remove_prefix(pos + 2);
+			}
+
+			// The text position is reported separately as line and character.
+			if (hasLines && message.starts_with("parse error"))
+			{
+				if (const size_t pos = message.find(": "); pos != std::string_view::npos)
+				{
+					message.remove_prefix(pos + 2);
+				}
+			}
+
+			return Unicode::FromUTF8(message);
+		}
+
+		/// @param position 1-based byte position of the offending input, or size + 1 at the end of input
+		[[nodiscard]]
+		JSONParseErrorReason MakeTextReason(const std::string_view input, const size_t position, String message)
+		{
+			JSONParseErrorReason reason{ .message = std::move(message), .line = 1, .character = 1 };
+			const size_t count = Min((position ? (position - 1) : 0), input.size());
+			size_t character = 0;
+
+			for (size_t i = 0; i < count; ++i)
+			{
+				const uint8 ch = static_cast<uint8>(input[i]);
+
+				if (ch == '\n')
+				{
+					++reason.line;
+					character = 0;
+				}
+				else if ((ch & 0xC0) != 0x80)
+				{
+					++character;
+				}
+			}
+
+			reason.character = (character + 1);
+			return reason;
+		}
+
+		class Builder
+		{
+		public:
+
+			explicit Builder(const bool hasLines) noexcept
+				: m_hasLines{ hasLines } {}
+
+			bool null() { return put(std::monostate{}); }
+
+			bool boolean(const bool value) { return put(value); }
+
+			bool number_integer(const std::int64_t value) { return put(static_cast<int64>(value)); }
+
+			bool number_unsigned(const std::uint64_t value) { return put(static_cast<uint64>(value)); }
+
+			bool number_float(const double value, const std::string&) { return put(value); }
+
+			bool string(std::string& value)
+			{
+				String s;
+
+				if (not toString(value, s))
+				{
+					return false;
+				}
+
+				return put(std::move(s));
+			}
+
+			bool binary(Base::binary_t& value)
+			{
+				return put(Blob{ value.data(), value.size() });
+			}
+
+			bool start_object(std::size_t)
+			{
+				JSON& target = slot();
+				JSONAccess::Get(target).emplace<JSON::object_type>();
+				m_stack.push_back(&target);
+				return true;
+			}
+
+			bool key(std::string& key)
+			{
+				String k;
+
+				if (not toString(key, k))
+				{
+					return false;
+				}
+
+				auto& object = std::get<JSON::object_type>(JSONAccess::Get(*m_stack.back()));
+
+				// A duplicate key keeps its first position and takes the last value.
+				if (JSON* found = Find(object, k))
+				{
+					m_pendingMember = found;
+				}
+				else
+				{
+					m_pendingMember = &object.emplace_back(std::move(k), JSON()).value;
+				}
+
+				return true;
+			}
+
+			bool end_object()
+			{
+				m_stack.pop_back();
+				return true;
+			}
+
+			bool start_array(std::size_t)
+			{
+				JSON& target = slot();
+				JSONAccess::Get(target).emplace<JSON::array_type>();
+				m_stack.push_back(&target);
+				return true;
+			}
+
+			bool end_array()
+			{
+				m_stack.pop_back();
+				return true;
+			}
+
+			bool parse_error(const std::size_t position, const std::string&, const nlohmann::ordered_json::exception& e)
+			{
+				m_errorPosition = position;
+				m_errorMessage = ExceptionMessage(e, m_hasLines);
+				return false;
+			}
+
+			[[nodiscard]]
+			JSON& root() noexcept
+			{
+				return m_root;
+			}
+
+			[[nodiscard]]
+			JSONParseErrorReason reason(const std::string_view input) &&
+			{
+				if (m_hasLines)
+				{
+					return MakeTextReason(input, m_errorPosition, std::move(m_errorMessage));
+				}
+
+				return{ .message = std::move(m_errorMessage) };
+			}
+
+		private:
+
+			JSON m_root;
+
+			// Each entry points into a container that is not modified until the entry is popped.
+			std::vector<JSON*> m_stack;
+
+			JSON* m_pendingMember = nullptr;
+
+			size_t m_errorPosition = 0;
+
+			String m_errorMessage;
+
+			bool m_hasLines = true;
+
+			[[nodiscard]]
+			JSON& slot()
+			{
+				if (m_stack.empty())
+				{
+					return m_root;
+				}
+
+				if (auto* array = std::get_if<JSON::array_type>(&JSONAccess::Get(*m_stack.back())))
+				{
+					return array->emplace_back();
+				}
+
+				return *m_pendingMember;
+			}
+
+			template <class Value>
+			bool put(Value&& value)
+			{
+				JSONAccess::Get(slot()) = std::forward<Value>(value);
+				return true;
+			}
+
+			// The text lexer validates UTF-8, but the binary-format readers do not.
+			bool toString(const std::string_view utf8, String& dst)
+			{
+				Unicode::FromUTF8(utf8, dst);
+
+				if (dst.empty() && (not utf8.empty()))
+				{
+					m_errorMessage = U"invalid UTF-8 string";
+					return false;
+				}
+
+				return true;
+			}
+		};
+
+		[[nodiscard]]
+		Result<JSON, JSONParseErrorReason> ParseUTF8(const std::string_view s)
+		{
+			if (const size_t pos = s.find('\0'); pos != std::string_view::npos)
+			{
+				return Err{ MakeTextReason(s, (pos + 1), U"unescaped NUL in input") };
+			}
+
+			Builder builder{ true };
+
+			if (Base::sax_parse(s, &builder, Base::input_format_t::json, true, true))
+			{
+				return std::move(builder.root());
+			}
+
+			return Err{ std::move(builder).reason(s) };
+		}
+
+		[[nodiscard]]
+		Result<JSON, JSONParseErrorReason> ParseUTF32(const StringView s)
+		{
+			if (not Unicode::ValidateUTF32(std::u32string_view{ s.data(), s.size() }))
+			{
+				return Err{ JSONParseErrorReason{ .message = U"input contains an invalid code point" } };
+			}
+
+			return ParseUTF8(Unicode::ToUTF8(s));
+		}
+
+		[[nodiscard]]
+		JSON ParseBinary(const Blob& data, const Base::input_format_t format, const char32* name)
+		{
+			const uint8* first = static_cast<const uint8*>(static_cast<const void*>(data.data()));
+			Builder builder{ false };
+
+			if (Base::sax_parse(first, (first + data.size()), &builder, format, true))
+			{
+				return std::move(builder.root());
+			}
+
+			throw ParseError{ String{ name } + U": " + std::move(builder).reason({}).message };
+		}
+
+		[[nodiscard]]
+		Result<JSON, JSONParseErrorReason> ReadJSON(IReader& reader)
+		{
+			const auto error = [](const char32* message) -> Result<JSON, JSONParseErrorReason>
+				{
+					return Err{ JSONParseErrorReason{ .message = message } };
+				};
+
 			if (not reader.isOpen())
 			{
-				return JSONErrorResult(allowExceptions, "JSON::Load(): reader is not open");
+				return error(U"reader is not open");
 			}
 
 			const int64 size = (reader.size() - reader.getPos());
+
 			if (size < 0)
 			{
-				return JSONErrorResult(allowExceptions, "JSON::Load(): invalid reader position");
+				return error(U"invalid reader position");
 			}
 
 			const auto buffer = std::make_unique_for_overwrite<char[]>(static_cast<size_t>(size));
 			const std::string_view bytes{ buffer.get(), static_cast<size_t>(size) };
 			int64 offset = 0;
+
 			while (offset < size)
 			{
 				const int64 count = reader.read((buffer.get() + offset), (size - offset));
+
 				if ((count <= 0) || ((size - offset) < count))
 				{
-					return JSONErrorResult(allowExceptions, "JSON::Load(): incomplete read");
+					return error(U"incomplete read");
 				}
+
 				offset += count;
 			}
 
 			// Preserve CR and NUL: text-reader normalization can change JSON tokens.
 			const bool littleEndian = bytes.starts_with("\xFF\xFE");
+
 			if (littleEndian || bytes.starts_with("\xFE\xFF"))
 			{
 				if (bytes.size() % 2)
 				{
-					return JSONErrorResult(allowExceptions, "JSON::Load(): incomplete UTF-16 code unit");
+					return error(U"incomplete UTF-16 code unit");
 				}
+
 				std::u16string utf16((bytes.size() / 2 - 1), u'\0');
+
 				for (size_t i = 0; i < utf16.size(); ++i)
 				{
 					const uint16 first = static_cast<uint8>(bytes[2 + i * 2]);
 					const uint16 second = static_cast<uint8>(bytes[3 + i * 2]);
 					utf16[i] = static_cast<char16>(littleEndian ? (first | (second << 8)) : ((first << 8) | second));
 				}
-				return JSON::Parse(Unicode::UTF16ToUTF8(utf16), allowExceptions);
+
+				const std::string utf8 = Unicode::UTF16ToUTF8(utf16);
+
+				if (utf8.empty() && (not utf16.empty()))
+				{
+					return error(U"invalid UTF-16");
+				}
+
+				return ParseUTF8(utf8);
 			}
-			return JSON::Parse(bytes, allowExceptions);
+
+			return ParseUTF8(bytes);
 		}
 
 		[[nodiscard]]
-		static constexpr JSON::json_base::value_t ToValueType(const JSONValueType valueType) noexcept
+		JSON ValueOrThrow(Result<JSON, JSONParseErrorReason>&& result, const char32* name)
 		{
-			return static_cast<JSON::json_base::value_t>(valueType);
+			if (not result)
+			{
+				throw ParseError{ String{ name } + U": " + result.error().format() };
+			}
+
+			return std::move(*result);
+		}
+
+		////////////////////////////////////////////////////////////////
+		//
+		//	Formatting
+		//
+		////////////////////////////////////////////////////////////////
+
+		// Matches nlohmann::json::dump() so that existing output stays byte-identical.
+		template <class Out>
+		class Writer
+		{
+		public:
+
+			Writer(Out& out, const bool pretty, const char32 indent, const size_t indentWidth, const EnsureAscii ensureAscii) noexcept
+				: m_out{ out }
+				, m_indent{ indent }
+				, m_indentWidth{ indentWidth }
+				, m_pretty{ pretty }
+				, m_ensureAscii{ ensureAscii.getBool() } {}
+
+			void write(const JSON& json, const size_t level)
+			{
+				const auto& value = JSONAccess::Get(json);
+
+				switch (static_cast<Index>(value.index()))
+				{
+				case Index::Null:
+					ascii("null");
+					break;
+				case Index::Bool:
+					ascii(*std::get_if<bool>(&value) ? "true" : "false");
+					break;
+				case Index::Int:
+					integer(*std::get_if<int64>(&value));
+					break;
+				case Index::Uint:
+					integer(*std::get_if<uint64>(&value));
+					break;
+				case Index::Float:
+					floatingPoint(*std::get_if<double>(&value));
+					break;
+				case Index::String:
+					string(*std::get_if<String>(&value));
+					break;
+				case Index::Array:
+					array(*std::get_if<JSON::array_type>(&value), level);
+					break;
+				case Index::Object:
+					object(*std::get_if<JSON::object_type>(&value), level);
+					break;
+				case Index::Binary:
+					binary(*std::get_if<Blob>(&value), level);
+					break;
+				}
+			}
+
+		private:
+
+			Out& m_out;
+
+			char32 m_indent;
+
+			size_t m_indentWidth;
+
+			bool m_pretty;
+
+			bool m_ensureAscii;
+
+			void put(const char ch)
+			{
+				m_out.push_back(static_cast<typename Out::value_type>(ch));
+			}
+
+			void ascii(const std::string_view s)
+			{
+				if constexpr (std::same_as<Out, std::string>)
+				{
+					m_out.append(s);
+				}
+				else
+				{
+					for (const char ch : s)
+					{
+						put(ch);
+					}
+				}
+			}
+
+			void codePoint(const char32 ch)
+			{
+				if constexpr (std::same_as<Out, std::string>)
+				{
+					if (ch < 0x80)
+					{
+						put(static_cast<char>(ch));
+					}
+					else if (ch < 0x800)
+					{
+						put(static_cast<char>(0xC0 | (ch >> 6)));
+						put(static_cast<char>(0x80 | (ch & 0x3F)));
+					}
+					else if (ch < 0x10000)
+					{
+						put(static_cast<char>(0xE0 | (ch >> 12)));
+						put(static_cast<char>(0x80 | ((ch >> 6) & 0x3F)));
+						put(static_cast<char>(0x80 | (ch & 0x3F)));
+					}
+					else
+					{
+						put(static_cast<char>(0xF0 | (ch >> 18)));
+						put(static_cast<char>(0x80 | ((ch >> 12) & 0x3F)));
+						put(static_cast<char>(0x80 | ((ch >> 6) & 0x3F)));
+						put(static_cast<char>(0x80 | (ch & 0x3F)));
+					}
+				}
+				else
+				{
+					m_out.push_back(ch);
+				}
+			}
+
+			void newLine(const size_t level)
+			{
+				put('\n');
+
+				for (size_t i = 0; i < (level * m_indentWidth); ++i)
+				{
+					codePoint(m_indent);
+				}
+			}
+
+			template <class Int>
+			void integer(const Int value)
+			{
+				char buffer[24];
+				ascii({ buffer, std::to_chars(buffer, (buffer + sizeof(buffer)), value).ptr });
+			}
+
+			void floatingPoint(double value)
+			{
+				if (not std::isfinite(value))
+				{
+					ascii("null");
+					return;
+				}
+
+				if (std::signbit(value))
+				{
+					put('-');
+					value = -value;
+				}
+
+				if (value == 0.0)
+				{
+					ascii("0.0");
+					return;
+				}
+
+				// Shortest round-trip digits, laid out with nlohmann's thresholds (kMinExp = -4, kMaxExp = 15).
+				char scientific[32];
+				const char* const end = std::to_chars(scientific, (scientific + sizeof(scientific)), value, std::chars_format::scientific).ptr;
+				char digits[20];
+				int32 digitCount = 0;
+				const char* p = scientific;
+				digits[digitCount++] = *p++;
+
+				if (*p == '.')
+				{
+					++p;
+
+					while (*p != 'e')
+					{
+						digits[digitCount++] = *p++;
+					}
+				}
+
+				++p;
+				const bool negativeExponent = (*p == '-');
+				++p;
+				int32 exponent = 0;
+				std::from_chars(p, end, exponent);
+				const int32 n = ((negativeExponent ? -exponent : exponent) + 1);
+				const std::string_view allDigits{ digits, static_cast<size_t>(digitCount) };
+
+				if ((digitCount <= n) && (n <= 15))
+				{
+					ascii(allDigits);
+
+					for (int32 i = digitCount; i < n; ++i)
+					{
+						put('0');
+					}
+
+					ascii(".0");
+				}
+				else if ((0 < n) && (n <= 15))
+				{
+					ascii(allDigits.substr(0, n));
+					put('.');
+					ascii(allDigits.substr(n));
+				}
+				else if ((-4 < n) && (n <= 0))
+				{
+					ascii("0.");
+
+					for (int32 i = n; i < 0; ++i)
+					{
+						put('0');
+					}
+
+					ascii(allDigits);
+				}
+				else
+				{
+					put(digits[0]);
+
+					if (1 < digitCount)
+					{
+						put('.');
+						ascii(allDigits.substr(1));
+					}
+
+					int32 e = (n - 1);
+					put('e');
+					put((e < 0) ? '-' : '+');
+					e = ((e < 0) ? -e : e);
+
+					if (e < 10)
+					{
+						put('0');
+						put(static_cast<char>('0' + e));
+					}
+					else if (e < 100)
+					{
+						put(static_cast<char>('0' + e / 10));
+						put(static_cast<char>('0' + e % 10));
+					}
+					else
+					{
+						put(static_cast<char>('0' + e / 100));
+						put(static_cast<char>('0' + (e / 10) % 10));
+						put(static_cast<char>('0' + e % 10));
+					}
+				}
+			}
+
+			void escape(const uint32 codeUnit)
+			{
+				constexpr char Hex[] = "0123456789abcdef";
+				put('\\');
+				put('u');
+				put(Hex[(codeUnit >> 12) & 0xF]);
+				put(Hex[(codeUnit >> 8) & 0xF]);
+				put(Hex[(codeUnit >> 4) & 0xF]);
+				put(Hex[codeUnit & 0xF]);
+			}
+
+			void string(const String& s)
+			{
+				put('"');
+
+				for (const char32 ch : s)
+				{
+					switch (ch)
+					{
+					case U'"':
+						ascii("\\\"");
+						break;
+					case U'\\':
+						ascii("\\\\");
+						break;
+					case U'\b':
+						ascii("\\b");
+						break;
+					case U'\f':
+						ascii("\\f");
+						break;
+					case U'\n':
+						ascii("\\n");
+						break;
+					case U'\r':
+						ascii("\\r");
+						break;
+					case U'\t':
+						ascii("\\t");
+						break;
+					default:
+						if (not IsValidCodePoint(ch))
+						{
+							ThrowInvalidCodePoint();
+						}
+
+						if (ch <= 0x1F)
+						{
+							escape(ch);
+						}
+						else if (m_ensureAscii && (0x7F <= ch))
+						{
+							if (ch <= 0xFFFF)
+							{
+								escape(ch);
+							}
+							else
+							{
+								escape(0xD7C0 + (ch >> 10));
+								escape(0xDC00 + (ch & 0x3FF));
+							}
+						}
+						else
+						{
+							codePoint(ch);
+						}
+					}
+				}
+
+				put('"');
+			}
+
+			void array(const JSON::array_type& array, const size_t level)
+			{
+				if (array.isEmpty())
+				{
+					ascii("[]");
+					return;
+				}
+
+				put('[');
+
+				for (size_t i = 0; i < array.size(); ++i)
+				{
+					if (i)
+					{
+						put(',');
+					}
+
+					if (m_pretty)
+					{
+						newLine(level + 1);
+					}
+
+					write(array[i], (level + 1));
+				}
+
+				if (m_pretty)
+				{
+					newLine(level);
+				}
+
+				put(']');
+			}
+
+			void object(const JSON::object_type& object, const size_t level)
+			{
+				if (object.isEmpty())
+				{
+					ascii("{}");
+					return;
+				}
+
+				put('{');
+
+				for (size_t i = 0; i < object.size(); ++i)
+				{
+					if (i)
+					{
+						put(',');
+					}
+
+					if (m_pretty)
+					{
+						newLine(level + 1);
+					}
+
+					string(object[i].key);
+					ascii(m_pretty ? ": " : ":");
+					write(object[i].value, (level + 1));
+				}
+
+				if (m_pretty)
+				{
+					newLine(level);
+				}
+
+				put('}');
+			}
+
+			void binary(const Blob& blob, const size_t level)
+			{
+				put('{');
+
+				if (m_pretty)
+				{
+					newLine(level + 1);
+				}
+
+				ascii(m_pretty ? "\"bytes\": [" : "\"bytes\":[");
+
+				for (size_t i = 0; i < blob.size(); ++i)
+				{
+					if (i)
+					{
+						ascii(m_pretty ? ", " : ",");
+					}
+
+					integer(static_cast<uint32>(blob[i]));
+				}
+
+				put(']');
+				put(',');
+
+				if (m_pretty)
+				{
+					newLine(level + 1);
+				}
+
+				ascii(m_pretty ? "\"subtype\": null" : "\"subtype\":null");
+
+				if (m_pretty)
+				{
+					newLine(level);
+				}
+
+				put('}');
+			}
+		};
+
+		template <class Out>
+		[[nodiscard]]
+		Out FormatJSON(const JSON& json, const bool pretty, const char32 indent, const size_t indentWidth, const EnsureAscii ensureAscii)
+		{
+			Out out;
+			Writer<Out>{ out, pretty, indent, indentWidth, ensureAscii }.write(json, 0);
+			return out;
 		}
 
 		[[nodiscard]]
-		static constexpr JSONValueType ToJSONValueType(const JSON::json_base::value_t valueType) noexcept
+		bool SaveUTF8(const FilePathView path, const std::string& text)
 		{
-			return static_cast<JSONValueType>(valueType);
+			TextFileWriter writer{ path };
+
+			if (not writer)
+			{
+				return false;
+			}
+
+			writer.writeUTF8(text);
+			return true;
+		}
+
+		////////////////////////////////////////////////////////////////
+		//
+		//	nlohmann::ordered_json bridge (binary formats, flatten)
+		//
+		////////////////////////////////////////////////////////////////
+
+		[[nodiscard]]
+		Base ToBase(const JSON& json)
+		{
+			const auto& value = JSONAccess::Get(json);
+
+			switch (static_cast<Index>(value.index()))
+			{
+			case Index::Null:
+				return nullptr;
+			case Index::Bool:
+				return *std::get_if<bool>(&value);
+			case Index::Int:
+				return *std::get_if<int64>(&value);
+			case Index::Uint:
+				return *std::get_if<uint64>(&value);
+			case Index::Float:
+				return *std::get_if<double>(&value);
+			case Index::String:
+				return ToUTF8Checked(*std::get_if<String>(&value));
+			case Index::Array:
+				{
+					Base result = Base::array();
+					auto& array = result.get_ref<Base::array_t&>();
+					array.reserve(json.size());
+
+					for (const JSON& element : *std::get_if<JSON::array_type>(&value))
+					{
+						array.push_back(ToBase(element));
+					}
+
+					return result;
+				}
+			case Index::Object:
+				{
+					Base result = Base::object();
+					// Keys are already unique, so skip ordered_map's linear duplicate check.
+					auto& members = static_cast<Base::object_t::Container&>(result.get_ref<Base::object_t&>());
+					members.reserve(json.size());
+
+					for (const JSONMember& member : *std::get_if<JSON::object_type>(&value))
+					{
+						members.emplace_back(ToUTF8Checked(member.key), ToBase(member.value));
+					}
+
+					return result;
+				}
+			case Index::Binary:
+				{
+					const Blob& blob = *std::get_if<Blob>(&value);
+					const uint8* first = static_cast<const uint8*>(static_cast<const void*>(blob.data()));
+					return Base::binary(std::vector<std::uint8_t>(first, (first + blob.size())));
+				}
+			}
+
+			return nullptr;
+		}
+
+		[[nodiscard]]
+		JSON FromBase(const Base& base)
+		{
+			switch (base.type())
+			{
+			case Base::value_t::boolean:
+				return JSON(base.get<bool>());
+			case Base::value_t::number_integer:
+				return JSON(base.get<int64>());
+			case Base::value_t::number_unsigned:
+				return JSON(base.get<uint64>());
+			case Base::value_t::number_float:
+				return JSON(base.get<double>());
+			case Base::value_t::string:
+				return JSON(Unicode::FromUTF8(base.get_ref<const std::string&>()));
+			case Base::value_t::array:
+				{
+					JSON result = JSON::EmptyArray();
+					auto& array = result.arrayView();
+					array.reserve(base.size());
+
+					for (const Base& element : base)
+					{
+						array.push_back(FromBase(element));
+					}
+
+					return result;
+				}
+			case Base::value_t::object:
+				{
+					JSON result = JSON::EmptyObject();
+					auto& object = result.objectView();
+					object.reserve(base.size());
+
+					for (const auto& [key, element] : base.items())
+					{
+						object.push_back(JSONMember{ Unicode::FromUTF8(key), FromBase(element) });
+					}
+
+					return result;
+				}
+			case Base::value_t::binary:
+				{
+					const auto& binary = base.get_binary();
+					return JSON(Blob{ binary.data(), binary.size() });
+				}
+			default:
+				return JSON();
+			}
+		}
+
+		template <class Function>
+		[[nodiscard]]
+		auto CallBase(const char32* name, Function&& function)
+		{
+			try
+			{
+				return function();
+			}
+			catch (const Base::exception& e)
+			{
+				throw Error{ String{ name } + U": " + ExceptionMessage(e, false) };
+			}
+		}
+
+		[[nodiscard]]
+		Blob ToBlob(const std::vector<std::uint8_t>& bytes)
+		{
+			return Blob{ bytes.data(), bytes.size() };
 		}
 
 		[[noreturn]]
-		static void ThrowNotString()
+		void ThrowNotAnObject(const char32* function)
 		{
-			throw Error{ "JSON::getString(): This JSON value is not a string" };
+			throw Error{ String{ function } + U": This JSON value is not an object" };
 		}
 
 		[[noreturn]]
-		static void ThrowNotStringUTF8()
+		void ThrowNotAnArray(const char32* function)
 		{
-			throw Error{ "JSON::getUTF8(): This JSON value is not a string" };
+			throw Error{ String{ function } + U": This JSON value is not an array" };
 		}
 
 		[[noreturn]]
-		static void ThrowNotBinary()
+		void ThrowIndexOutOfRange(const char32* function)
 		{
-			throw Error{ "JSON::getBinary(): This JSON value is not a binary" };
+			throw Error{ String{ function } + U": Index out of range" };
 		}
 
 		[[noreturn]]
-		static void ThrowOpSubscriptNotArray()
+		void ThrowKeyNotFound(const StringView key)
 		{
-			throw Error{ "JSON::operator [](size_t): This JSON value is not an array" };
-		}
-
-		[[noreturn]]
-		static void ThrowOpSubscriptIndexOutOfRange()
-		{
-			throw Error{ "JSON::operator [](size_t): Index out of range" };
-		}
-
-		[[noreturn]]
-		static void ThrowEraseNotArray()
-		{
-			throw Error{ "JSON::erase(size_t): This JSON value is not an array" };
-		}
-
-		[[noreturn]]
-		static void ThrowEraseIndexOutOfRange()
-		{
-			throw Error{ "JSON::erase(size_t): Index out of range" };
+			throw Error{ U"JSON::operator [](): key not found: " + String{ key } };
 		}
 	}
 
 	namespace detail
 	{
-		void ThrowJSONGetError(const char* type, const std::string_view s)
+		void ThrowJSONGetError(const char* typeName, const JSON& json)
 		{
-			if (s.size() <= 64)
+			String text;
+
+			try
 			{
-				throw Error{ fmt::format("JSON::get<{}>(\"{}\") failed", DemangleUTF8(type), s) };
+				text = json.formatMinified();
 			}
-			else
+			catch (const Error&)
 			{
-				throw Error{ fmt::format("JSON::get<{}>(\"{}\"...) failed", DemangleUTF8(type), s.substr(0, 64)) };
+				text = U"<invalid string>";
 			}
+
+			if (64 < text.size())
+			{
+				text.resize(64);
+				text.append(U"...");
+			}
+
+			throw Error{ U"JSON::get<" + Demangle(typeName) + U">(" + text + U") failed" };
+		}
+
+		String JSONStringFromUTF8(const std::string_view s)
+		{
+			String result = Unicode::FromUTF8(s);
+
+			if (result.empty() && (not s.empty()))
+			{
+				throw Error{ "JSON: string is not valid UTF-8" };
+			}
+
+			return result;
 		}
 	}
 
@@ -155,136 +1087,105 @@ namespace s3d
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON::JSON(const std::nullptr_t)
-		: m_json(std::in_place_type<JSON::json_base>, nullptr) {}
-
 	JSON::JSON(const JSONValueType valueType)
-		: m_json(std::in_place_type<JSON::json_base>, ToValueType(valueType)) {}
-
-	JSON::JSON(JSON::json_base::initializer_list_t init, const bool typeDeduction, const JSONValueType manualType)
-		: m_json(std::in_place_type<JSON::json_base>, init, typeDeduction, ToValueType(manualType)) {}
-
-	JSON::JSON(std::reference_wrapper<json_base> json)
-		: m_json(json) {}
-
-	JSON::JSON(std::reference_wrapper<const json_base> json)
-		: m_json(json) {}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	load
-	//
-	////////////////////////////////////////////////////////////////
-
-	bool JSON::load(const FilePathView path, const AllowExceptions allowExceptions)
 	{
-		try
+		switch (valueType)
 		{
-			*this = Load(path, allowExceptions);
+		case JSONValueType::Null:
+			break;
+		case JSONValueType::Object:
+			m_value.emplace<object_type>();
+			break;
+		case JSONValueType::Array:
+			m_value.emplace<array_type>();
+			break;
+		case JSONValueType::String:
+			m_value.emplace<String>();
+			break;
+		case JSONValueType::Bool:
+			m_value.emplace<bool>(false);
+			break;
+		case JSONValueType::NumberInt:
+			m_value.emplace<int64>(0);
+			break;
+		case JSONValueType::NumberUint:
+			m_value.emplace<uint64>(0);
+			break;
+		case JSONValueType::NumberFloat:
+			m_value.emplace<double>(0.0);
+			break;
+		case JSONValueType::Binary:
+			m_value.emplace<Blob>();
+			break;
 		}
-		catch (const Error&)
-		{
-			*this = Invalid();
-			throw;
-		}
-
-		return (not isInvalid());
 	}
 
-	bool JSON::load(std::unique_ptr<IReader> reader, const AllowExceptions allowExceptions)
+	JSON::JSON(const std::initializer_list<JSON> init)
 	{
-		try
-		{
-			*this = Load(std::move(reader), allowExceptions);
-		}
-		catch (const Error&)
-		{
-			*this = Invalid();
-			throw;
-		}
+		const bool isObject = std::all_of(init.begin(), init.end(), [](const JSON& element)
+			{
+				const array_type* pair = std::get_if<array_type>(&element.m_value);
+				return (pair && (pair->size() == 2) && (*pair)[0].isString());
+			});
 
-		return (not isInvalid());
+		if (isObject)
+		{
+			object_type& object = m_value.emplace<object_type>();
+			object.reserve(init.size());
+
+			for (const JSON& element : init)
+			{
+				const array_type& pair = *std::get_if<array_type>(&element.m_value);
+				const String& key = *std::get_if<String>(&pair[0].m_value);
+
+				// Like nlohmann::json, the first occurrence of a duplicate key wins.
+				if (not Find(object, key))
+				{
+					object.push_back(JSONMember{ key, pair[1] });
+				}
+			}
+		}
+		else
+		{
+			m_value.emplace<array_type>(init.begin(), init.end());
+		}
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	parse
-	//
-	////////////////////////////////////////////////////////////////
-
-	bool JSON::parse(const std::string_view s, const AllowExceptions allowExceptions)
+	JSON::JSON(JSON&& other) noexcept
+		: m_value{ std::move(other.m_value) }
 	{
-		try
-		{
-			*this = Parse(s, allowExceptions);
-		}
-		catch (const Error&)
-		{
-			*this = Invalid();
-			throw;
-		}
-
-		return (not isInvalid());
-	}
-
-	bool JSON::parse(const StringView s, const AllowExceptions allowExceptions)
-	{
-		return parse(Unicode::ToUTF8(s), allowExceptions);
+		other.m_value.emplace<std::monostate>();
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	operator = 
+	//	operator =
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON& JSON::operator =(const char32* value)
+	JSON& JSON::operator =(const JSON& other)
 	{
-		return operator =(Unicode::ToUTF8(value));
-	}
-
-	JSON& JSON::operator =(const std::u32string_view value)
-	{
-		return operator =(Unicode::ToUTF8(value));
-	}
-
-	JSON& JSON::operator =(const StringView value)
-	{
-		return operator =(Unicode::ToUTF8(value));
-	}
-
-	JSON& JSON::operator =(const JSON& value)
-	{
-		return operator =(value.getConstRef());
-	}
-
-	JSON& JSON::operator =(JSON&& value)
-	{
-		if (std::holds_alternative<json_base>(m_json)
-			&& std::holds_alternative<json_base>(value.m_json))
+		if (this != &other)
 		{
-			std::get<json_base>(m_json) = std::move(std::get<json_base>(value.m_json));
-			return *this;
+			// Copy first: other may be an ancestor or a descendant of *this.
+			JSON copy(other);
+			m_value = std::move(copy.m_value);
 		}
 
-		// Borrowed source/destination values can overlap their owning root.
-		return operator =(value.getConstRef());
+		return *this;
 	}
 
-	JSON& JSON::operator =(JSON& value)
+	JSON& JSON::operator =(JSON&& other) noexcept
 	{
-		return operator =(value.getConstRef());
-	}
+		if (this != &other)
+		{
+			// Detach first: other may be a descendant of *this, destroyed by the assignment.
+			auto value = std::move(other.m_value);
+			other.m_value.emplace<std::monostate>();
+			m_value = std::move(value);
+		}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	clone
-	//
-	////////////////////////////////////////////////////////////////
-
-	JSON JSON::clone() const
-	{
-		return JSON(json_base(getConstRef()));
+		return *this;
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -295,139 +1196,91 @@ namespace s3d
 
 	JSONValueType JSON::getType() const noexcept
 	{
-		return ToJSONValueType(getConstRef().type());
+		switch (IndexOf(*this))
+		{
+		case Index::Bool:
+			return JSONValueType::Bool;
+		case Index::Int:
+			return JSONValueType::NumberInt;
+		case Index::Uint:
+			return JSONValueType::NumberUint;
+		case Index::Float:
+			return JSONValueType::NumberFloat;
+		case Index::String:
+			return JSONValueType::String;
+		case Index::Array:
+			return JSONValueType::Array;
+		case Index::Object:
+			return JSONValueType::Object;
+		case Index::Binary:
+			return JSONValueType::Binary;
+		default:
+			return JSONValueType::Null;
+		}
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	isNull
+	//	isNull, isBool, isNumber, isInt, isUint, isFloat, isString, isPrimitive, isArray, isObject, isBinary
 	//
 	////////////////////////////////////////////////////////////////
 
 	bool JSON::isNull() const noexcept
 	{
-		return getConstRef().is_null();
+		return (IndexOf(*this) == Index::Null);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isBool
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isBool() const noexcept
 	{
-		return getConstRef().is_boolean();
+		return (IndexOf(*this) == Index::Bool);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isNumber
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isNumber() const noexcept
 	{
-		return getConstRef().is_number();
+		const Index index = IndexOf(*this);
+		return ((index == Index::Int) || (index == Index::Uint) || (index == Index::Float));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isInt
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isInt() const noexcept
 	{
-		return getConstRef().is_number_integer();
+		const Index index = IndexOf(*this);
+		return ((index == Index::Int) || (index == Index::Uint));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isUint
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isUint() const noexcept
 	{
-		return getConstRef().is_number_unsigned();
+		return (IndexOf(*this) == Index::Uint);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isFloat
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isFloat() const noexcept
 	{
-		return getConstRef().is_number_float();
+		return (IndexOf(*this) == Index::Float);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isString
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isString() const noexcept
 	{
-		return getConstRef().is_string();
+		return (IndexOf(*this) == Index::String);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isPrimitive
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isPrimitive() const noexcept
 	{
-		return getConstRef().is_primitive();
+		const Index index = IndexOf(*this);
+		return ((index != Index::Array) && (index != Index::Object));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isArray
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isArray() const noexcept
 	{
-		return getConstRef().is_array();
+		return (IndexOf(*this) == Index::Array);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isObject
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isObject() const noexcept
 	{
-		return getConstRef().is_object();
+		return (IndexOf(*this) == Index::Object);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isBinary
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::isBinary() const noexcept
 	{
-		return getConstRef().is_binary();
-	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	isInvalid
-	//
-	////////////////////////////////////////////////////////////////
-
-	bool JSON::isInvalid() const noexcept
-	{
-		return getConstRef().is_discarded();
+		return (IndexOf(*this) == Index::Binary);
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -438,41 +1291,34 @@ namespace s3d
 
 	JSON::operator bool() const noexcept
 	{
-		const auto& j = getConstRef();
-		return ((not j.is_null())
-			&&  (not j.is_discarded()));
+		return (not isNull());
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	hasElement
+	//	hasElement, contains
 	//
 	////////////////////////////////////////////////////////////////
 
 	bool JSON::hasElement(const std::string_view key) const
 	{
-		return getConstRef().contains(key);
+		return hasElement(detail::JSONStringFromUTF8(key));
 	}
 
-	bool JSON::hasElement(const StringView key) const
+	bool JSON::hasElement(const StringView key) const noexcept
 	{
-		return getConstRef().contains(Unicode::ToUTF8(key));
+		const object_type* object = std::get_if<object_type>(&m_value);
+		return (object && Find(*object, key));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	contains
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::contains(const std::string_view key) const
 	{
-		return getConstRef().contains(key);
+		return hasElement(key);
 	}
 
-	bool JSON::contains(const StringView key) const
+	bool JSON::contains(const StringView key) const noexcept
 	{
-		return getConstRef().contains(Unicode::ToUTF8(key));
+		return hasElement(key);
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -483,57 +1329,73 @@ namespace s3d
 
 	size_t JSON::size() const noexcept
 	{
-		return getConstRef().size();
-	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	getString
-	//
-	////////////////////////////////////////////////////////////////
-
-	String JSON::getString() const
-	{
-		if (not isString())
+		if (const array_type* array = std::get_if<array_type>(&m_value))
 		{
-			ThrowNotString();
+			return array->size();
 		}
 
-		return Unicode::FromUTF8(getConstRef().get<std::string_view>());
+		if (const object_type* object = std::get_if<object_type>(&m_value))
+		{
+			return object->size();
+		}
+
+		return (isNull() ? 0 : 1);
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	getUTF8
+	//	getString, getUTF8, getBinary
 	//
 	////////////////////////////////////////////////////////////////
+
+	const String& JSON::getString() const&
+	{
+		if (const String* s = std::get_if<String>(&m_value))
+		{
+			return *s;
+		}
+
+		throw Error{ "JSON::getString(): This JSON value is not a string" };
+	}
+
+	String JSON::getString() &&
+	{
+		if (String* s = std::get_if<String>(&m_value))
+		{
+			return std::move(*s);
+		}
+
+		throw Error{ "JSON::getString(): This JSON value is not a string" };
+	}
 
 	std::string JSON::getUTF8() const
 	{
-		if (not isString())
+		if (const String* s = std::get_if<String>(&m_value))
 		{
-			ThrowNotStringUTF8();
+			return ToUTF8Checked(*s);
 		}
 
-		return getConstRef().get<std::string>();
+		throw Error{ "JSON::getUTF8(): This JSON value is not a string" };
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	getBinary
-	//
-	////////////////////////////////////////////////////////////////
-
-	Blob JSON::getBinary() const
+	const Blob& JSON::getBinary() const&
 	{
-		if (not isBinary())
+		if (const Blob* blob = std::get_if<Blob>(&m_value))
 		{
-			ThrowNotBinary();
+			return *blob;
 		}
 
-		const auto& binary = getConstRef().get_binary();
+		throw Error{ "JSON::getBinary(): This JSON value is not a binary" };
+	}
 
-		return Blob{ binary.data(), binary.size() };
+	Blob JSON::getBinary() &&
+	{
+		if (Blob* blob = std::get_if<Blob>(&m_value))
+		{
+			return std::move(*blob);
+		}
+
+		throw Error{ "JSON::getBinary(): This JSON value is not a binary" };
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -542,87 +1404,205 @@ namespace s3d
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON JSON::operator [](const std::string_view key)
+	JSON& JSON::operator [](const std::string_view key) &
 	{
-		return JSON(std::ref(getRef()[key]));
+		return operator [](StringView{ detail::JSONStringFromUTF8(key) });
 	}
 
-	const JSON JSON::operator [](const std::string_view key) const
+	const JSON& JSON::operator [](const std::string_view key) const&
 	{
-		try
-		{
-			return JSON(std::cref(getConstRef().at(key)));
-		}
-		catch (const json_base::exception& e)
-		{
-			throw Error{ fmt::format("JSON::operator []: {}", e.what()) };
-		}
+		return operator [](StringView{ detail::JSONStringFromUTF8(key) });
 	}
 
-	JSON JSON::operator [](const StringView key)
+	JSON JSON::operator [](const std::string_view key) &&
 	{
-		return operator[](Unicode::ToUTF8(key));
+		return std::move(*this)[StringView{ detail::JSONStringFromUTF8(key) }];
 	}
 
-	const JSON JSON::operator [](const StringView key) const
+	JSON& JSON::operator [](const StringView key) &
 	{
-		return operator[](Unicode::ToUTF8(key));
+		if (isNull())
+		{
+			m_value.emplace<object_type>();
+		}
+
+		object_type* object = std::get_if<object_type>(&m_value);
+
+		if (not object)
+		{
+			ThrowNotAnObject(U"JSON::operator [](StringView)");
+		}
+
+		if (JSON* found = Find(*object, key))
+		{
+			return *found;
+		}
+
+		return object->emplace_back(String{ key }, JSON()).value;
 	}
 
-	JSON JSON::operator [](const size_t index)
+	const JSON& JSON::operator [](const StringView key) const&
 	{
-		auto& j = getRef();
+		const object_type* object = std::get_if<object_type>(&m_value);
 
-		if (not j.is_array())
+		if (not object)
 		{
-			ThrowOpSubscriptNotArray();
+			ThrowNotAnObject(U"JSON::operator [](StringView)");
 		}
 
-		if (j.size() <= index)
+		if (const JSON* found = Find(*object, key))
 		{
-			ThrowOpSubscriptIndexOutOfRange();
+			return *found;
 		}
 
-		return JSON(std::ref(j[index]));
+		ThrowKeyNotFound(key);
 	}
 
-	const JSON JSON::operator [](const size_t index) const
+	JSON JSON::operator [](const StringView key) &&
 	{
-		auto& j = getConstRef();
-
-		if (not j.is_array())
+		if (isNull())
 		{
-			ThrowOpSubscriptNotArray();
+			return JSON();
 		}
 
-		if (j.size() <= index)
+		object_type* object = std::get_if<object_type>(&m_value);
+
+		if (not object)
 		{
-			ThrowOpSubscriptIndexOutOfRange();
+			ThrowNotAnObject(U"JSON::operator [](StringView)");
 		}
 
-		return JSON(std::ref(j[index]));
+		if (JSON* found = Find(*object, key))
+		{
+			return std::move(*found);
+		}
+
+		return JSON();
+	}
+
+	JSON& JSON::operator [](const size_t index) &
+	{
+		array_type* array = std::get_if<array_type>(&m_value);
+
+		if (not array)
+		{
+			ThrowNotAnArray(U"JSON::operator [](size_t)");
+		}
+
+		if (array->size() <= index)
+		{
+			ThrowIndexOutOfRange(U"JSON::operator [](size_t)");
+		}
+
+		return (*array)[index];
+	}
+
+	const JSON& JSON::operator [](const size_t index) const&
+	{
+		const array_type* array = std::get_if<array_type>(&m_value);
+
+		if (not array)
+		{
+			ThrowNotAnArray(U"JSON::operator [](size_t)");
+		}
+
+		if (array->size() <= index)
+		{
+			ThrowIndexOutOfRange(U"JSON::operator [](size_t)");
+		}
+
+		return (*array)[index];
+	}
+
+	JSON JSON::operator [](const size_t index) &&
+	{
+		return std::move(operator [](index));
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	push_back
+	//	arrayView, objectView
 	//
 	////////////////////////////////////////////////////////////////
 
-	void JSON::push_back(const JSON& value)
+	JSON::array_type& JSON::arrayView()
 	{
-		getRef().push_back(value.getConstRef());
+		if (array_type* array = std::get_if<array_type>(&m_value))
+		{
+			return *array;
+		}
+
+		ThrowNotAnArray(U"JSON::arrayView()");
+	}
+
+	const JSON::array_type& JSON::arrayView() const
+	{
+		if (const array_type* array = std::get_if<array_type>(&m_value))
+		{
+			return *array;
+		}
+
+		ThrowNotAnArray(U"JSON::arrayView()");
+	}
+
+	JSON::object_type& JSON::objectView()
+	{
+		if (object_type* object = std::get_if<object_type>(&m_value))
+		{
+			return *object;
+		}
+
+		ThrowNotAnObject(U"JSON::objectView()");
+	}
+
+	const JSON::object_type& JSON::objectView() const
+	{
+		if (const object_type* object = std::get_if<object_type>(&m_value))
+		{
+			return *object;
+		}
+
+		ThrowNotAnObject(U"JSON::objectView()");
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	pop_back
+	//	push_back, pop_back
 	//
 	////////////////////////////////////////////////////////////////
+
+	void JSON::push_back(JSON value)
+	{
+		if (isNull())
+		{
+			m_value.emplace<array_type>();
+		}
+
+		array_type* array = std::get_if<array_type>(&m_value);
+
+		if (not array)
+		{
+			ThrowNotAnArray(U"JSON::push_back()");
+		}
+
+		array->push_back(std::move(value));
+	}
 
 	void JSON::pop_back()
 	{
-		erase(size() - 1);
+		array_type* array = std::get_if<array_type>(&m_value);
+
+		if (not array)
+		{
+			ThrowNotAnArray(U"JSON::pop_back()");
+		}
+
+		if (array->isEmpty())
+		{
+			throw Error{ "JSON::pop_back(): The array is empty" };
+		}
+
+		array->pop_back();
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -631,9 +1611,25 @@ namespace s3d
 	//
 	////////////////////////////////////////////////////////////////
 
-	void JSON::clear()
+	void JSON::clear() noexcept
 	{
-		getRef().clear();
+		std::visit([](auto& value)
+			{
+				using Type = std::remove_cvref_t<decltype(value)>;
+
+				if constexpr (std::same_as<Type, std::monostate>)
+				{
+					return;
+				}
+				else if constexpr (std::is_arithmetic_v<Type>)
+				{
+					value = Type{};
+				}
+				else
+				{
+					value.clear();
+				}
+			}, m_value);
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -644,267 +1640,154 @@ namespace s3d
 
 	void JSON::erase(const std::string_view key)
 	{
-		getRef().erase(key);
+		erase(StringView{ detail::JSONStringFromUTF8(key) });
 	}
 
 	void JSON::erase(const StringView key)
 	{
-		getRef().erase(Unicode::ToUTF8(key));
+		if (object_type* object = std::get_if<object_type>(&m_value))
+		{
+			for (auto it = object->begin(); it != object->end(); ++it)
+			{
+				if (StringView{ it->key } == key)
+				{
+					object->erase(it);
+					return;
+				}
+			}
+		}
 	}
 
 	void JSON::erase(const size_t index)
 	{
-		auto& j = getRef();
+		array_type* array = std::get_if<array_type>(&m_value);
 
-		if (not j.is_array())
+		if (not array)
 		{
-			ThrowEraseNotArray();
+			ThrowNotAnArray(U"JSON::erase(size_t)");
 		}
 
-		if (j.size() <= index)
+		if (array->size() <= index)
 		{
-			ThrowEraseIndexOutOfRange();
+			ThrowIndexOutOfRange(U"JSON::erase(size_t)");
 		}
 
-		j.erase(j.begin() + index);
+		array->erase(array->begin() + index);
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	begin, end
+	//	begin, end, cbegin, cend
 	//
 	////////////////////////////////////////////////////////////////
 
 	JSON::iterator JSON::begin()
 	{
-		auto& j = getRef();
-
-		if (j.is_array())
-		{
-			return iterator{ j.begin(), 0 };
-		}
-		else
-		{
-			return iterator{ j.begin() };
-		}
+		return objectView().begin();
 	}
 
 	JSON::iterator JSON::end()
 	{
-		auto& j = getRef();
-
-		if (j.is_array())
-		{
-			return iterator{ j.end(), j.size() };
-		}
-		else
-		{
-			return iterator{ j.end() };
-		}
+		return objectView().end();
 	}
 
-	JSON::const_iterator JSON::begin() const noexcept
+	JSON::const_iterator JSON::begin() const
 	{
-		return cbegin();
+		return objectView().begin();
 	}
 
-	JSON::const_iterator JSON::end() const noexcept
+	JSON::const_iterator JSON::end() const
 	{
-		return cend();
+		return objectView().end();
+	}
+
+	JSON::const_iterator JSON::cbegin() const
+	{
+		return objectView().begin();
+	}
+
+	JSON::const_iterator JSON::cend() const
+	{
+		return objectView().end();
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	cbegin, cend
+	//	flatten, unflatten
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON::const_iterator JSON::cbegin() const noexcept
-	{
-		const auto& j = getConstRef();
-
-		if (j.is_array())
-		{
-			return const_iterator{ j.cbegin(), 0 };
-		}
-		else
-		{
-			return const_iterator{ j.cbegin() };
-		}
-	}
-
-	JSON::const_iterator JSON::cend() const noexcept
-	{
-		const auto& j = getConstRef();
-
-		if (j.is_array())
-		{
-			return const_iterator{ j.cend(), j.size() };
-		}
-		else
-		{
-			return const_iterator{ j.cend() };
-		}
-	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	flatten
-	//
-	////////////////////////////////////////////////////////////////
-
-	[[nodiscard]]
 	JSON JSON::flatten() const
 	{
-		return JSON(getConstRef().flatten());
+		return FromBase(CallBase(U"JSON::flatten()", [this] { return ToBase(*this).flatten(); }));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	unflatten
-	//
-	////////////////////////////////////////////////////////////////
 
 	JSON JSON::unflatten() const
 	{
-		return JSON(getConstRef().unflatten());
+		return FromBase(CallBase(U"JSON::unflatten()", [this] { return ToBase(*this).unflatten(); }));
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	format
+	//	format, formatUTF8, formatMinified, formatUTF8Minified
 	//
 	////////////////////////////////////////////////////////////////
 
 	String JSON::format(const char32 indent, const size_t spaceCount, const EnsureAscii ensureAscii) const
 	{
-		return Unicode::FromUTF8(formatUTF8(indent, spaceCount, ensureAscii));
+		return FormatJSON<String>(*this, true, indent, spaceCount, ensureAscii);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	formatUTF8
-	//
-	////////////////////////////////////////////////////////////////
 
 	std::string JSON::formatUTF8(const char32 indent, const size_t spaceCount, const EnsureAscii ensureAscii) const
 	{
-		return getConstRef().dump(static_cast<int>(spaceCount), static_cast<char>(indent), ensureAscii.getBool());
+		return FormatJSON<std::string>(*this, true, indent, spaceCount, ensureAscii);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	formatMinified
-	//
-	////////////////////////////////////////////////////////////////
 
 	String JSON::formatMinified(const EnsureAscii ensureAscii) const
 	{
-		return Unicode::FromUTF8(formatUTF8Minified(ensureAscii));
+		return FormatJSON<String>(*this, false, U' ', 0, ensureAscii);
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	formatUTF8Minified
-	//
-	////////////////////////////////////////////////////////////////
 
 	std::string JSON::formatUTF8Minified(const EnsureAscii ensureAscii) const
 	{
-		return getConstRef().dump(-1, ' ', ensureAscii.getBool());
+		return FormatJSON<std::string>(*this, false, U' ', 0, ensureAscii);
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	save
+	//	save, saveMinified
 	//
 	////////////////////////////////////////////////////////////////
 
 	bool JSON::save(const FilePathView path, const char32 indent, const size_t spaceCount, const EnsureAscii ensureAscii) const
 	{
-		const std::string text = formatUTF8(indent, spaceCount, ensureAscii);
-		TextFileWriter writer{ path };
-
-		if (not writer)
-		{
-			return false;
-		}
-
-		writer.writeUTF8(text);
-
-		return true;
+		return SaveUTF8(path, formatUTF8(indent, spaceCount, ensureAscii));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	saveMinified
-	//
-	////////////////////////////////////////////////////////////////
 
 	bool JSON::saveMinified(const FilePathView path, const EnsureAscii ensureAscii) const
 	{
-		const std::string text = formatUTF8Minified(ensureAscii);
-		TextFileWriter writer{ path };
-
-		if (not writer)
-		{
-			return false;
-		}
-
-		writer.writeUTF8(text);
-
-		return true;
+		return SaveUTF8(path, formatUTF8Minified(ensureAscii));
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	base
-	//
-	////////////////////////////////////////////////////////////////
-
-	[[nodiscard]]
-	const JSON::json_base& JSON::base() const
-	{
-		return getConstRef();
-	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	toBSON
+	//	toBSON, toCBOR, toMessagePack
 	//
 	////////////////////////////////////////////////////////////////
 
 	Blob JSON::toBSON() const
 	{
-		std::vector<uint8> result;
-		JSON::json_base::to_bson(getConstRef(), result);
-		return Blob{ result.data(), result.size() };
+		return ToBlob(CallBase(U"JSON::toBSON()", [this] { return Base::to_bson(ToBase(*this)); }));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	toCBOR
-	//
-	////////////////////////////////////////////////////////////////
 
 	Blob JSON::toCBOR() const
 	{
-		std::vector<uint8> result;
-		JSON::json_base::to_cbor(getConstRef(), result);
-		return Blob{ result.data(), result.size() };
+		return ToBlob(CallBase(U"JSON::toCBOR()", [this] { return Base::to_cbor(ToBase(*this)); }));
 	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	toMessagePack
-	//
-	////////////////////////////////////////////////////////////////
 
 	Blob JSON::toMessagePack() const
 	{
-		std::vector<uint8> result;
-		JSON::json_base::to_msgpack(getConstRef(), result);
-		return Blob{ result.data(), result.size() };
+		return ToBlob(CallBase(U"JSON::toMessagePack()", [this] { return Base::to_msgpack(ToBase(*this)); }));
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -915,7 +1798,7 @@ namespace s3d
 
 	void JSON::swap(JSON& other) noexcept
 	{
-		m_json.swap(other.m_json);
+		m_value.swap(other.m_value);
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -926,131 +1809,127 @@ namespace s3d
 
 	bool operator ==(const JSON& lhs, const JSON& rhs) noexcept
 	{
-		return (lhs.getConstRef() == rhs.getConstRef());
+		const auto& l = lhs.m_value;
+		const auto& r = rhs.m_value;
+
+		if (l.index() == r.index())
+		{
+			return (l == r);
+		}
+
+		// Numbers compare by value across representations.
+		const auto compare = [](const auto& a, const auto& b) -> Optional<bool>
+			{
+				using A = std::remove_cvref_t<decltype(a)>;
+				using B = std::remove_cvref_t<decltype(b)>;
+
+				if constexpr (std::same_as<A, int64> && std::same_as<B, uint64>)
+				{
+					return ((0 <= a) && (static_cast<uint64>(a) == b));
+				}
+				else if constexpr (std::same_as<A, uint64> && std::same_as<B, int64>)
+				{
+					return ((0 <= b) && (a == static_cast<uint64>(b)));
+				}
+				else if constexpr ((std::same_as<A, int64> || std::same_as<A, uint64>) && std::same_as<B, double>)
+				{
+					return (static_cast<double>(a) == b);
+				}
+				else if constexpr (std::same_as<A, double> && (std::same_as<B, int64> || std::same_as<B, uint64>))
+				{
+					return (a == static_cast<double>(b));
+				}
+				else
+				{
+					return none;
+				}
+			};
+
+		return std::visit(compare, l, r).value_or(false);
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	Load
+	//	Load, LoadResult
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON JSON::Load(const FilePathView path, const AllowExceptions allowExceptions)
+	JSON JSON::Load(const FilePathView path)
+	{
+		return ValueOrThrow(LoadResult(path), U"JSON::Load()");
+	}
+
+	JSON JSON::Load(std::unique_ptr<IReader> reader)
+	{
+		return ValueOrThrow(LoadResult(std::move(reader)), U"JSON::Load()");
+	}
+
+	Result<JSON, JSONParseErrorReason> JSON::LoadResult(const FilePathView path)
 	{
 		BinaryFileReader reader{ path };
-		return ReadJSON(reader, allowExceptions);
+		return ReadJSON(reader);
 	}
 
-	JSON JSON::Load(std::unique_ptr<IReader> reader, const AllowExceptions allowExceptions)
+	Result<JSON, JSONParseErrorReason> JSON::LoadResult(std::unique_ptr<IReader> reader)
 	{
 		if (not reader)
 		{
-			return JSONErrorResult(allowExceptions, "JSON::Load(): null reader");
+			return Err{ JSONParseErrorReason{ .message = U"null reader" } };
 		}
-		return ReadJSON(*reader, allowExceptions);
+
+		return ReadJSON(*reader);
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	Parse
+	//	Parse, ParseResult
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON JSON::Parse(const std::string_view s, const AllowExceptions allowExceptions)
+	JSON JSON::Parse(const std::string_view s)
 	{
-		if (s.find('\0') != std::string_view::npos)
-		{
-			return JSONErrorResult(allowExceptions, "JSON::Parse(): unescaped NUL in input");
-		}
-
-		JSON json;
-
-		try
-		{
-			json.m_json = JSON::json_base::parse(s, nullptr, allowExceptions.getBool(), true);
-		}
-		catch (const JSON::json_base::exception& e)
-		{
-			throw Error{ fmt::format("JSON::Parse(): {}", e.what()) };
-		}
-
-		return json;
+		return ValueOrThrow(ParseUTF8(s), U"JSON::Parse()");
 	}
 
-	JSON JSON::Parse(const StringView s, const AllowExceptions allowExceptions)
+	JSON JSON::Parse(const StringView s)
 	{
-		return Parse(Unicode::ToUTF8(s), allowExceptions);
+		return ValueOrThrow(ParseUTF32(s), U"JSON::Parse()");
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	FromBSON
-	//
-	////////////////////////////////////////////////////////////////
-
-	JSON JSON::FromBSON(const Blob& bson, const AllowExceptions allowExceptions)
+	Result<JSON, JSONParseErrorReason> JSON::ParseResult(const std::string_view s)
 	{
-		JSON json;
-
-		try
-		{
-			json.m_json = JSON::json_base::from_bson(bson.begin(), bson.end(), true, allowExceptions.getBool());
-		}
-		catch (const std::exception& e)
-		{
-			throw Error{ fmt::format("JSON::FromBSON(): {}", e.what()) };
-		}
-
-		return json;
+		return ParseUTF8(s);
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	FromCBOR
-	//
-	////////////////////////////////////////////////////////////////
-
-	JSON JSON::FromCBOR(const Blob& cbor, const AllowExceptions allowExceptions)
+	Result<JSON, JSONParseErrorReason> JSON::ParseResult(const StringView s)
 	{
-		JSON json;
-
-		try
-		{
-			json.m_json = JSON::json_base::from_cbor(cbor.begin(), cbor.end(), true, allowExceptions.getBool());
-		}
-		catch (const std::exception& e)
-		{
-			throw Error{ fmt::format("JSON::FromCBOR(): {}", e.what()) };
-		}
-
-		return json;
+		return ParseUTF32(s);
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	FromMessagePack
+	//	FromBSON, FromCBOR, FromMessagePack
 	//
 	////////////////////////////////////////////////////////////////
 
-	JSON JSON::FromMessagePack(const Blob& msgpack, const AllowExceptions allowExceptions)
+	JSON JSON::FromBSON(const Blob& bson)
 	{
-		JSON json;
+		return ParseBinary(bson, Base::input_format_t::bson, U"JSON::FromBSON()");
+	}
 
-		try
-		{
-			json.m_json = JSON::json_base::from_msgpack(msgpack.begin(), msgpack.end(), true, allowExceptions.getBool());
-		}
-		catch (const std::exception& e)
-		{
-			throw Error{ fmt::format("JSON::FromMessagePack(): {}", e.what()) };
-		}
+	JSON JSON::FromCBOR(const Blob& cbor)
+	{
+		return ParseBinary(cbor, Base::input_format_t::cbor, U"JSON::FromCBOR()");
+	}
 
-		return json;
+	JSON JSON::FromMessagePack(const Blob& msgpack)
+	{
+		return ParseBinary(msgpack, Base::input_format_t::msgpack, U"JSON::FromMessagePack()");
 	}
 
 	////////////////////////////////////////////////////////////////
 	//
-	//	EmptyArray
+	//	EmptyArray, EmptyObject, EmptyBinary
 	//
 	////////////////////////////////////////////////////////////////
 
@@ -1059,37 +1938,14 @@ namespace s3d
 		return JSON(JSONValueType::Array);
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	EmptyObject
-	//
-	////////////////////////////////////////////////////////////////
-
 	JSON JSON::EmptyObject()
 	{
 		return JSON(JSONValueType::Object);
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	EmptyBinary
-	//
-	////////////////////////////////////////////////////////////////
-
 	JSON JSON::EmptyBinary()
 	{
 		return JSON(JSONValueType::Binary);
-	}
-
-	////////////////////////////////////////////////////////////////
-	//
-	//	Invalid
-	//
-	////////////////////////////////////////////////////////////////
-
-	JSON JSON::Invalid()
-	{
-		return JSON(JSONValueType::Invalid);
 	}
 
 	////////////////////////////////////////////////////////////////
@@ -1103,101 +1959,19 @@ namespace s3d
 		formatData.string.append(value.format());
 	}
 
-	////////////////////////////////////////////////////////////////
-	//
-	//	(private function)
-	//
-	////////////////////////////////////////////////////////////////
-
-	JSON::json_base& JSON::getRef()
-	{
-		if (std::holds_alternative<json_base>(m_json))
-		{
-			return std::get<json_base>(m_json);
-		}
-		else if (std::holds_alternative<std::reference_wrapper<json_base>>(m_json))
-		{
-			return std::get<std::reference_wrapper<json_base>>(m_json).get();
-		}
-		else
-		{
-			m_json = json_base(std::get<std::reference_wrapper<const json_base>>(m_json).get());
-			return std::get<json_base>(m_json);
-		}
-	}
-
-	const JSON::json_base& JSON::getConstRef() const
-	{
-		if (std::holds_alternative<json_base>(m_json))
-		{
-			return std::get<json_base>(m_json);
-		}
-		else if (std::holds_alternative<std::reference_wrapper<json_base>>(m_json))
-		{
-			return std::get<std::reference_wrapper<json_base>>(m_json).get();
-		}
-		else
-		{
-			return std::get<std::reference_wrapper<const json_base>>(m_json).get();
-		}
-	}
-
 	inline namespace Literals
 	{
 		inline namespace JSONLiterals
 		{
-			////////////////////////////////////////////////////////////////
-			//
-			//	_json
-			//
-			////////////////////////////////////////////////////////////////
-
-			[[nodiscard]]
-			JSON operator ""_json(const char* str, size_t length)
+			JSON operator ""_json(const char* str, const size_t length)
 			{
 				return JSON::Parse(std::string_view{ str, length });
 			}
 
-			[[nodiscard]]
-			JSON operator ""_json(const char32_t* str, size_t length)
+			JSON operator ""_json(const char32_t* str, const size_t length)
 			{
 				return JSON::Parse(StringView{ str, length });
 			}
 		}
 	}
-}
-
-void JSONSerializer<s3d::StringView>::to_json(s3d::JSON::json_base& j, const s3d::StringView& value)
-{
-	j = s3d::Unicode::ToUTF8(value);
-}
-
-void JSONSerializer<s3d::String>::to_json(s3d::JSON::json_base& j, const s3d::String& value)
-{
-	j = s3d::Unicode::ToUTF8(value);
-}
-
-void JSONSerializer<s3d::String>::from_json(const s3d::JSON::json_base& j, s3d::String& value)
-{
-	value = s3d::Unicode::FromUTF8(j.get<std::string>());
-}
-
-void JSONSerializer<std::u32string_view>::to_json(s3d::JSON::json_base& j, const std::u32string_view value)
-{
-	j = s3d::Unicode::ToUTF8(value);
-}
-
-void JSONSerializer<std::u32string>::to_json(s3d::JSON::json_base& j, const std::u32string& value)
-{
-	j = s3d::Unicode::ToUTF8(value);
-}
-
-void JSONSerializer<std::u32string>::from_json(const s3d::JSON::json_base& j, std::u32string& value)
-{
-	value = s3d::Unicode::UTF8ToUTF32(j.get<std::string_view>());
-}
-
-void JSONSerializer<const s3d::char32*>::to_json(s3d::JSON::json_base& j, const s3d::char32* value)
-{
-	j = s3d::Unicode::ToUTF8(value);
 }
