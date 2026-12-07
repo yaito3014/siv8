@@ -113,9 +113,24 @@
       "version": "20250814.1"
     },
     {
-      "$comment": "fmt is in Siv3D's PUBLIC ABI (FormatLiteralObject.hpp); pin the formerly-vendored 12.1.0 so the versioned inline namespace (fmt::v12) and ABI stay identical.",
+      "$comment": "fmt is in Siv3D's PUBLIC ABI (FormatLiteralObject.hpp); pin the version upstream Siv3D vendors (12.2.1) so the versioned inline namespace (fmt::v12) and ABI stay identical for consumers.",
       "name": "fmt",
-      "version": "12.1.0"
+      "version": "12.2.1"
+    },
+    {
+      "$comment": "Match the release upstream Siv3D vendors; Test_Miniaudio.cpp fails with 0.11.25.",
+      "name": "miniaudio",
+      "version": "0.11.26"
+    },
+    {
+      "$comment": "Match the release upstream Siv3D vendors; Test_ParallelHashmap.cpp (rehash_zero) fails with 2.0.0.",
+      "name": "parallel-hashmap",
+      "version": "2.1.0"
+    },
+    {
+      "$comment": "Match the release upstream Siv3D vendors; Test_Base64Value.cpp (decodeToMemory.OutputBoundary) fails with 8.2.0.",
+      "name": "simdutf",
+      "version": "9.4.0"
     },
     {
       "$comment": "rapidhash: Siv3D's public API (Hash.hpp: Secret = uint64[3], DefaultSeed, DefaultHashSecret) and its hash values follow the formerly-vendored v1.0; v3 uses an 8-word secret, so passing a Secret would read past it.",
