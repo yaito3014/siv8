@@ -17,6 +17,20 @@ namespace s3d
 {
 	namespace
 	{
+		// A buffer is allocated on its first upload; binding it earlier must not bind name 0.
+		[[nodiscard]]
+		static GLuint GetUniformBuffer(IConstantBuffer* cb)
+		{
+			if (not cb)
+			{
+				return 0;
+			}
+
+			auto* buffer = static_cast<ConstantBuffer_GL4*>(cb);
+			buffer->_internal_init();
+			return buffer->getHandle();
+		}
+
 		[[nodiscard]]
 		std::string ReadAll(IReader& reader)
 		{
@@ -146,14 +160,12 @@ namespace s3d
 
 	void CShader_GL4::setConstantBufferVS(const uint32 slot, IConstantBuffer* cb)
 	{
-		const GLuint handle = (cb ? static_cast<ConstantBuffer_GL4*>(cb)->getHandle() : 0);
-		::glBindBufferBase(GL_UNIFORM_BUFFER, (VSUniformBlockBindingBase + slot), handle);
+		::glBindBufferBase(GL_UNIFORM_BUFFER, (VSUniformBlockBindingBase + slot), GetUniformBuffer(cb));
 	}
 
 	void CShader_GL4::setConstantBufferPS(const uint32 slot, IConstantBuffer* cb)
 	{
-		const GLuint handle = (cb ? static_cast<ConstantBuffer_GL4*>(cb)->getHandle() : 0);
-		::glBindBufferBase(GL_UNIFORM_BUFFER, (PSUniformBlockBindingBase + slot), handle);
+		::glBindBufferBase(GL_UNIFORM_BUFFER, (PSUniformBlockBindingBase + slot), GetUniformBuffer(cb));
 	}
 
 	GLuint CShader_GL4::getPipeline() const noexcept
