@@ -131,13 +131,18 @@
 
 - `System::MessageBoxOK` / `MessageBoxOKCancel` / `MessageBoxYesNo` のタイトルを受け取るオーバーロードは macOS (`SivMessageBox_macOS.mm`) にしか定義がない。共通実装 (`SivMessageBox.cpp`) のタイトルなしのオーバーロードもこれを呼ぶため、Windows と Linux ではどちらを呼んでもリンクに失敗する。両プラットフォームの実装を追加したら、`cmake/FatLibLinkTest/Main.cpp` の対応するスタブを削除する。
 
-## `Siv3D/include/Siv3D/Dialog.hpp` / `Siv3D/include/Siv3D/MonitorInfo.hpp` (Linux)
+## `Siv3D/include/Siv3D/Dialog.hpp` (Linux)
 
-- Linux には `Dialog::OpenFile` / `Dialog::SaveFile` と `System::EnumerateMonitors` / `System::GetCurrentMonitorIndex` の定義がない。直接の呼び出しに加え、`Dialog::OpenImage` などの共通実装や、`Window::SetFullscreen` の既定引数を使う呼び出しもリンクに失敗する。実装を追加したら、`cmake/FatLibLinkTest/Main.cpp` の対応するスタブを削除する。
+- Linux には `Dialog::OpenFile` / `Dialog::SaveFile` の定義がない。直接の呼び出しに加え、`Dialog::OpenImage` などの共通実装もリンクに失敗する。実装を追加したら、`cmake/FatLibLinkTest/Main.cpp` の対応するスタブを削除する。
+
+## `Siv3D/include/Siv3D/MonitorInfo.hpp` (Linux)
+
+- Linux の `MonitorInfo` は GLFW の公開 API で埋めるため、`id` は空で、`name` と `displayDeviceName` はどちらも GLFW のモニター名 (X11 では RandR の出力名) になる。X11 の RandR 出力 (`glfwGetX11Adapter`) や EDID の製品名を使うかを決める。
+- Wayland では GLFW がウィンドウの位置を取得できないため、`System::GetCurrentMonitorIndex` は全画面時を除きウィンドウのあるモニターを判定できない。モニター座標の単位も X11 と異なりうる。Wayland 上では未確認。
+- `Window::SetFullscreen` は `monitorIndex` を使わず、常に主モニターで全画面にする (`CWindow::setFullscreen`)。
 
 ## Linux OpenGL 4.1 バックエンド (`CRenderer2D_GL4`)
 
-- Linux には `DirectoryWatcher` の実装がなく、共通実装 `SivDirectoryWatcher.cpp` もビルド対象から外れている。上記の `System::EnumerateMonitors` / `System::GetCurrentMonitorIndex` と合わせ、`Test_DirectoryWatcher.cpp` と `Test_WindowSceneSync.cpp` が参照するため `Siv3D-Test` がリンクできない。
 - Mesa llvmpipe は 2x の MSAA 要求に 4x を割り当てるため、2x のシーン MSAA と `MSRenderTexture` は作成を拒否する。2x を前提とする `Test_MRT.cpp` などは llvmpipe では失敗するので、2x に対応する GPU のドライバで確認する。
 - Mesa 26.0.8 の llvmpipe では、`glGenerateMipmap` 済みのテクスチャのレベル 0 を blit で更新し、レベル 1 を `glGetTexImage` で読んだ後に再び `glGenerateMipmap` すると、レベル 1 以降が更新されない (直前に `glFinish` すると更新される)。2x を 4x として作る診断ビルドでは `MRT.MSAA.read_clear_mips_and_frame_continuation` がこれで失敗する。診断ビルドで `glGenerateMipmap` の直前に `glFinish` を加えると全反復で通る。`generateMips` に同期を加えると実 GPU で待ちが生じるため加えていない。実 GPU で再現しないことを確認する。
 - `Test_RenderTextureOps.cpp` の `region_isolation_and_workspace_history` (Gaussian、7x5) が llvmpipe で許容差をわずかに超える (0.00056 > 0.0003)。llvmpipe の線形フィルタは重みを丸めないため、領域境界へ clamp した UV の数 ulp の誤差で隣の 1000 の画素が混ざる (8 bit の subtexel 精度なら 0 になる量)。実 GPU で再確認し、境界の UV 計算を見直すかを判断する。

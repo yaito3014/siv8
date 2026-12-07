@@ -142,11 +142,13 @@ custom constant buffers, and the full 2D render state. The scene is drawn into
 its own framebuffer (`SceneConfig`, optional 2x/4x MSAA) and letterboxed onto the
 window, like the D3D11/Metal back buffers. Shaders + constants go through the engine shader registry
 (`CEngineShader_GL4`) and real UBOs, bound via a GL program pipeline.
-`Siv3D-App` builds into a runnable ELF; `Siv3D-Test` compiles but does not link
-yet (see **Remaining** below).
+Both `Siv3D-App` and `Siv3D-Test` build into runnable ELFs.
 
 Verified headless (Xvfb + Mesa **llvmpipe**) and live on a physical monitor via
 **WSLg**. Tested in the **`siv8` docker container** (Ubuntu 26.04, gcc 15.2).
+`DirectoryWatcher` uses inotify, which reports no changes on a Windows drive that
+WSL mounts over 9p (drvfs), so its tests fail when the repository lives there;
+run them from a Linux filesystem.
 
 ```bash
 # One-time dev packages (Ubuntu 26.04):
@@ -262,9 +264,8 @@ textures with MRT and MSAA, `RenderTextureOps`, the scene buffer with every
 metrics.
 
 **Remaining:** the device-service stubs (clipboard / drag-drop / notifications /
-…) are still `TODO(linux)`. `System::EnumerateMonitors` /
-`GetCurrentMonitorIndex` and `DirectoryWatcher` have no Linux implementation, so
-`Siv3D-Test` does not link until they do. `ShaderGroup` holds no GLSL source, so
+…) are still `TODO(linux)`. `MonitorInfo` comes from GLFW, so its `id` is empty
+and `Window::SetFullscreen` ignores the monitor index. `ShaderGroup` holds no GLSL source, so
 its conversions return empty shaders on Linux. Mesa llvmpipe allocates 4x for a
 2x MSAA request, so 2x scene MSAA and 2x `MSRenderTexture` are rejected there.
 
