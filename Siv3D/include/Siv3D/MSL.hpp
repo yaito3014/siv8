@@ -21,6 +21,7 @@ namespace s3d
 	class PixelShader;
 	class ShaderGroup;
 	class HLSL;
+	class GLSL;
 
 	////////////////////////////////////////////////////////////////
 	//
@@ -62,6 +63,9 @@ namespace s3d
 
 		[[nodiscard]]
 		ShaderGroup operator |(const HLSL& hlsl) const;
+
+		[[nodiscard]]
+		ShaderGroup operator |(const GLSL& glsl) const;
 
 		////////////////////////////////////////////////////////////////
 		//

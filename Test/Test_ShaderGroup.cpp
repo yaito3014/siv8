@@ -36,22 +36,48 @@ namespace
 			return float4(1.0, 0.0, 0.0, 1.0);
 		}
 	)";
+
+	constexpr StringView GLSLVertexSource = UR"(#version 410 core
+		out gl_PerVertex { vec4 gl_Position; };
+		void main()
+		{
+			gl_Position = vec4(float(gl_VertexID), 0.0, 0.0, 1.0);
+		}
+	)";
+
+	constexpr StringView GLSLPixelSource = UR"(#version 410 core
+		layout(location = 0) out vec4 o_color;
+		void main()
+		{
+			o_color = vec4(1.0, 0.0, 0.0, 1.0);
+		}
+	)";
 }
 
 TEMPLATE_TEST_CASE("ShaderGroup.platform_selection", "", VertexShader, PixelShader)
 {
-	constexpr StringView entryPoint = (std::is_same_v<TestType, VertexShader> ? U"VS" : U"PS");
+	constexpr bool IsVertexShader = std::is_same_v<TestType, VertexShader>;
+	constexpr StringView entryPoint = (IsVertexShader ? U"VS" : U"PS");
 	const HLSL hlsl = HLSL::FromSource(HLSLSource, entryPoint);
 	const MSL msl = MSL::FromSource(MSLSource, entryPoint);
+	const GLSL glsl = GLSL::FromSource(IsVertexShader ? GLSLVertexSource : GLSLPixelSource);
+	const HLSL invalidHLSL = HLSL::FromSource(U"invalid shader", entryPoint);
+	const MSL invalidMSL = MSL::FromSource(U"invalid shader", entryPoint);
+	const GLSL invalidGLSL = GLSL::FromSource(U"invalid shader");
 
 	SECTION("HLSL first")
 	{
-		CHECK(TestType{ hlsl | msl });
+		CHECK(TestType{ hlsl | msl | glsl });
 	}
 
 	SECTION("MSL first")
 	{
-		CHECK(TestType{ msl | hlsl });
+		CHECK(TestType{ msl | glsl | hlsl });
+	}
+
+	SECTION("GLSL first")
+	{
+		CHECK(TestType{ glsl | hlsl | msl });
 	}
 
 	SECTION("Unused platform shader can be absent")
@@ -60,6 +86,8 @@ TEMPLATE_TEST_CASE("ShaderGroup.platform_selection", "", VertexShader, PixelShad
 		const ShaderGroup group{ hlsl, none };
 	# elif SIV3D_PLATFORM(MACOS)
 		const ShaderGroup group{ none, msl };
+	# elif SIV3D_PLATFORM(LINUX)
+		const ShaderGroup group{ none, none, glsl };
 	# endif
 		CHECK(TestType{ group });
 	}
@@ -67,9 +95,11 @@ TEMPLATE_TEST_CASE("ShaderGroup.platform_selection", "", VertexShader, PixelShad
 	SECTION("Unused platform shader is not compiled")
 	{
 	# if SIV3D_PLATFORM(WINDOWS)
-		const ShaderGroup group{ hlsl, MSL::FromSource(U"invalid shader", entryPoint) };
+		const ShaderGroup group{ hlsl, invalidMSL, invalidGLSL };
 	# elif SIV3D_PLATFORM(MACOS)
-		const ShaderGroup group{ HLSL::FromSource(U"invalid shader", entryPoint), msl };
+		const ShaderGroup group{ invalidHLSL, msl, invalidGLSL };
+	# elif SIV3D_PLATFORM(LINUX)
+		const ShaderGroup group{ invalidHLSL, invalidMSL, glsl };
 	# endif
 		CHECK(TestType{ group });
 	}
@@ -77,10 +107,18 @@ TEMPLATE_TEST_CASE("ShaderGroup.platform_selection", "", VertexShader, PixelShad
 	SECTION("Selected shader creation failure returns an empty shader")
 	{
 	# if SIV3D_PLATFORM(WINDOWS)
-		const ShaderGroup group{ HLSL::FromSource(HLSLSource, U"MissingEntryPoint"), msl };
+		const ShaderGroup group{ HLSL::FromSource(HLSLSource, U"MissingEntryPoint"), msl, glsl };
 	# elif SIV3D_PLATFORM(MACOS)
-		const ShaderGroup group{ hlsl, MSL::FromSource(MSLSource, U"MissingEntryPoint") };
+		const ShaderGroup group{ hlsl, MSL::FromSource(MSLSource, U"MissingEntryPoint"), glsl };
+	# elif SIV3D_PLATFORM(LINUX)
+		const ShaderGroup group{ hlsl, msl, invalidGLSL };
 	# endif
 		CHECK_FALSE(TestType{ group });
+	}
+
+	SECTION("A later shader replaces one of the same language")
+	{
+		CHECK(TestType{ ShaderGroup{ invalidHLSL, invalidMSL, invalidGLSL } | hlsl | msl | glsl });
+		CHECK_FALSE(TestType{ ShaderGroup{ hlsl, msl, glsl } | invalidHLSL | invalidMSL | invalidGLSL });
 	}
 }

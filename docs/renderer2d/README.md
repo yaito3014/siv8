@@ -1,9 +1,9 @@
 # Renderer2D
 
-The renderer is fixed by the target platform: Direct3D 11 on Windows and Metal
-on macOS. [ShaderGroup](../../Siv3D/include/Siv3D/ShaderGroup.hpp) selects HLSL or
-MSL at compile time. Windows applications can select the Direct3D 11 driver with
-`SIV3D_SET(EngineOption::D3D11Driver::...)`.
+The renderer is fixed by the target platform: Direct3D 11 on Windows, Metal on
+macOS, and OpenGL 4.1 on Linux. [ShaderGroup](../../Siv3D/include/Siv3D/ShaderGroup.hpp)
+selects HLSL, MSL, or GLSL at compile time. Windows applications can select the
+Direct3D 11 driver with `SIV3D_SET(EngineOption::D3D11Driver::...)`.
 
 - [Dynamic texture updates](dynamic-texture.md): explicit Flush ordering,
   upload storage reuse, and the per-frame update benchmark.

@@ -138,7 +138,6 @@
 ## Linux OpenGL 4.1 バックエンド (`CRenderer2D_GL4`)
 
 - Linux には `DirectoryWatcher` の実装がなく、共通実装 `SivDirectoryWatcher.cpp` もビルド対象から外れている。上記の `System::EnumerateMonitors` / `System::GetCurrentMonitorIndex` と合わせ、`Test_DirectoryWatcher.cpp` と `Test_WindowSceneSync.cpp` が参照するため `Siv3D-Test` がリンクできない。
-- `ShaderGroup` は HLSL と MSL しか持たず、Linux では `VertexShader` / `PixelShader` への変換が空のシェーダを返す。GLSL を保持する API を加えるかを決め、`Test_ShaderGroup.cpp` の Linux 除外を外す。
 - Mesa llvmpipe は 2x の MSAA 要求に 4x を割り当てるため、2x のシーン MSAA と `MSRenderTexture` は作成を拒否する。2x を前提とする `Test_MRT.cpp` などは llvmpipe では失敗するので、2x に対応する GPU のドライバで確認する。
 - Mesa 26.0.8 の llvmpipe では、`glGenerateMipmap` 済みのテクスチャのレベル 0 を blit で更新し、レベル 1 を `glGetTexImage` で読んだ後に再び `glGenerateMipmap` すると、レベル 1 以降が更新されない (直前に `glFinish` すると更新される)。2x を 4x として作る診断ビルドでは `MRT.MSAA.read_clear_mips_and_frame_continuation` がこれで失敗する。診断ビルドで `glGenerateMipmap` の直前に `glFinish` を加えると全反復で通る。`generateMips` に同期を加えると実 GPU で待ちが生じるため加えていない。実 GPU で再現しないことを確認する。
 - `Test_RenderTextureOps.cpp` の `region_isolation_and_workspace_history` (Gaussian、7x5) が llvmpipe で許容差をわずかに超える (0.00056 > 0.0003)。llvmpipe の線形フィルタは重みを丸めないため、領域境界へ clamp した UV の数 ulp の誤差で隣の 1000 の画素が混ざる (8 bit の subtexel 精度なら 0 になる量)。実 GPU で再確認し、境界の UV 計算を見直すかを判断する。

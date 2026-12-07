@@ -40,6 +40,11 @@ namespace s3d
 		return{ *this, msl };
 	}
 
+	ShaderGroup HLSL::operator |(const GLSL& glsl) const
+	{
+		return{ *this, none, glsl };
+	}
+
 	////////////////////////////////////////////////////////////////
 	//
 	//	operator VertexShader

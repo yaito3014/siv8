@@ -1565,6 +1565,9 @@
 // MSL (Metal Shading Language) | MSL (Metal Shading Language)
 # include <Siv3D/MSL.hpp> // ToDo
 
+// GLSL | GLSL
+# include <Siv3D/GLSL.hpp>
+
 # include <Siv3D/ShaderGroup.hpp>
 
 // シェーダステージ | Shader stage
