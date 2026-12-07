@@ -139,8 +139,8 @@ gradient shapes, premultiplied-alpha blending, transforms, textures/sprites +
 emoji, MSDF text (incl. CJK) with SDF outline/shadow/glow, all eleven fill
 patterns, shadows, dashed/dotted lines, quad-warp, custom user shaders with
 custom constant buffers, and the full 2D render state. The scene is drawn into
-its own x4 MSAA framebuffer and letterboxed onto the window, like the D3D11/Metal
-back buffers. Shaders + constants go through the engine shader registry
+its own framebuffer (`SceneConfig`, optional 2x/4x MSAA) and letterboxed onto the
+window, like the D3D11/Metal back buffers. Shaders + constants go through the engine shader registry
 (`CEngineShader_GL4`) and real UBOs, bound via a GL program pipeline. Both
 `Siv3D-App` and `Siv3D-Test` build into runnable ELFs.
 
@@ -220,18 +220,25 @@ Platform code comes from two trees (see the `elseif(UNIX)` blocks in the root
     `System/` (`CSystem` + `OpenInBrowser()` via `fork`+`execlp("xdg-open")`).
   - `Window/` + `GLFW/` — `CWindow` (GLFW, OpenGL 4.1 core, single-sample
     window framebuffer); logs the selected GLFW platform (X11/Wayland).
+    `Window::CenterToScreen` centers on a GLFW monitor's work area.
     `Cursor/` — `CCursor`.
   - `Renderer/GL4/` — `CRenderer_GL4`: the scene framebuffer (MSAA renderbuffer
-    resolved into a texture), resize modes, the letterbox blit onto the window,
-    and screenshots of the resolved scene. `CRenderer2D_GL4` selects engine
-    shaders from `CEngineShader_GL4` (or a custom shader) and binds them through
-    a GL program pipeline (`CShader_GL4`, separable programs) with
-    `ConstantBuffer_GL4` UBOs; a draw-command batch over a streaming VBO/IBO
-    reusing `Vertex2DBuilder`, with color, SDF and custom constant-buffer state
-    recorded per draw.
+    resolved into a texture) driven by `SceneConfig` and the scene sample count,
+    the letterbox blit onto the window, and screenshots of the resolved scene.
+    `CRenderer2D_GL4` shares the D3D11/Metal command model: engine shaders from
+    `CEngineShader_GL4` (or a custom shader) bound through a GL program pipeline
+    (`CShader_GL4`, separable programs) with `ConstantBuffer_GL4` UBOs, a
+    streaming VBO/IBO reusing `Vertex2DBuilder`, procedural `DrawTriangles`,
+    scene-scale-aware tessellation, and render targets (MRT, MSAA) on one FBO.
+    Offscreen targets keep row 0 at the top like D3D11/Metal; only the final
+    window blit flips. PS texture slots use texture units 0-7, VS slots 8-15.
   - `Texture/GL4/` — `CTexture_GL4`: every `TextureFormat`, supplied or
     generated mipmaps, BCn when the context supports it (S3TC/BPTC extensions,
-    RGTC from core), dynamic-texture fills, and the null texture.
+    RGTC from core), dynamic-texture fills, the null texture, `RenderTexture` /
+    `MSRenderTexture` (a multisample renderbuffer resolved into the sampled
+    texture; a sample count GL rounds up is rejected), read-back, and the
+    `RenderTextureOps` passes (blits for copies, engine processing shaders
+    otherwise).
   - User GLSL shaders place custom uniform blocks with
     `layout(std140, binding = N)`, N being the stage-local constant-buffer slot
     (needs GLSL 4.20 or `GL_ARB_shading_language_420pack`); the engine blocks are
@@ -248,11 +255,17 @@ pipeline through the registry+UBO shader path — shapes/gradients, blending,
 transforms, textures/sprites + emoji in every texture format, MSDF text (incl.
 CJK) with SDF outline/shadow/glow, all eleven fill patterns, shadows,
 dashed/dotted lines, quad-warp, custom user shaders and constant buffers (incl.
-the `GLSL(...)` factories), the full 2D render state, the x4 MSAA scene buffer
-with every resize mode and letterboxing, screenshots, and Profiler frame metrics.
+the `GLSL(...)` factories), `DrawTriangles`, the full 2D render state, render
+textures with MRT and MSAA, `RenderTextureOps`, the scene buffer with every
+`SceneConfig`, scene MSAA and letterboxing, screenshots, and Profiler frame
+metrics.
 
 **Remaining:** the device-service stubs (clipboard / drag-drop / notifications /
-…) are still `TODO(linux)`.
+…) are still `TODO(linux)`. `System::EnumerateMonitors` /
+`GetCurrentMonitorIndex` and `DirectoryWatcher` have no Linux implementation, so
+`Siv3D-Test` does not link until they do. `ShaderGroup` holds no GLSL source, so
+its conversions return empty shaders on Linux. Mesa llvmpipe allocates 4x for a
+2x MSAA request, so 2x scene MSAA and 2x `MSRenderTexture` are rejected there.
 
 The standalone `Siv3D-Test` exe gets its `Main()` from `Test/TestMain/TestMain.cpp`
 (a subdirectory so the engine's recursive `Test/*.cpp` glob includes it but the

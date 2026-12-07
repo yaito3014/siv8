@@ -137,6 +137,14 @@
 
 ## Linux OpenGL 4.1 バックエンド (`CRenderer2D_GL4`)
 
+- Linux には `DirectoryWatcher` の実装がなく、共通実装 `SivDirectoryWatcher.cpp` もビルド対象から外れている。上記の `System::EnumerateMonitors` / `System::GetCurrentMonitorIndex` と合わせ、`Test_DirectoryWatcher.cpp` と `Test_WindowSceneSync.cpp` が参照するため `Siv3D-Test` がリンクできない。
+- `ShaderGroup` は HLSL と MSL しか持たず、Linux では `VertexShader` / `PixelShader` への変換が空のシェーダを返す。GLSL を保持する API を加えるかを決め、`Test_ShaderGroup.cpp` の Linux 除外を外す。
+- Mesa llvmpipe は 2x の MSAA 要求に 4x を割り当てるため、2x のシーン MSAA と `MSRenderTexture` は作成を拒否する。2x を前提とする `Test_MRT.cpp` などは llvmpipe では失敗するので、2x に対応する GPU のドライバで確認する。
+- Mesa 26.0.8 の llvmpipe では、`glGenerateMipmap` 済みのテクスチャのレベル 0 を blit で更新し、レベル 1 を `glGetTexImage` で読んだ後に再び `glGenerateMipmap` すると、レベル 1 以降が更新されない (直前に `glFinish` すると更新される)。2x を 4x として作る診断ビルドでは `MRT.MSAA.read_clear_mips_and_frame_continuation` がこれで失敗する。`generateMips` に同期を加えると実 GPU で待ちが生じるため加えていない。実 GPU で再現しないことを確認する。
+- `Test_RenderTextureOps.cpp` の `region_isolation_and_workspace_history` (Gaussian、7x5) と `dual_kawase_strength_is_continuous` が llvmpipe で許容差をわずかに超える。llvmpipe の線形フィルタは重みを丸めないため、領域境界へ clamp した UV の数 ulp の誤差で隣の 1000 の画素が混ざる (8 bit の subtexel 精度なら 0 になる量)。実 GPU で再確認し、境界の UV 計算を見直すかを判断する。
+- `Test_Renderer2DSuperEllipse.cpp` の `superellipse_uniform_scaling` (mode 4、放射グラデーション) で、変換による拡大と座標の直接拡大の画像が llvmpipe で一致しない。三角形数は一致する。halftone と同じ補間誤差かを実 GPU で切り分ける。
+- `arc_tessellation_scene_resolution` (ellipse pie)、`textured_circle_pie_scene_resolution` (半径 32)、`ellipse_dashed_frame_scene_resolution` は、Xvfb の 800x600 のウィンドウでは描画解像度がシーンの約 1.67 倍にとどまり、三角形数が増えない。同じ倍率をカメラ変換で与えた描画とは三角形数・画像とも一致する。テストが前提とする表示倍率を明記するか、倍率を固定するかを決める。
+- `Test_SceneHighResolution.cpp` の `window_resize_immediate_and_next_frame` は `Window::Resize` 直後の `virtualSize` を求めるが、GLFW の X11 では反映がイベント処理後になる。`CWindow` で即時に状態を更新するかを決める。
 - `Test_Pattern.cpp` の `halftone_transforms_and_state` は、同じ Halftone を隣接する矩形で描いた結果と 1 枚の矩形で描いた結果の完全一致を求めるが、Mesa llvmpipe では点の縁の AA 画素が 1 段階ずれる (例: 37 と 36)。三角形ごとの描画座標の補間誤差と考えられる。実 GPU のドライバで再確認し、補間の精度差なら許容範囲を設けるかを判断する。
 
 ## vcpkg overlay port `bc7enc-rdo`
