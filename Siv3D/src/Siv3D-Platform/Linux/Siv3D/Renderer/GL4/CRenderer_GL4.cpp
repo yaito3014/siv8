@@ -21,6 +21,9 @@
 # include <Siv3D/Engine/Siv3DEngine.hpp>
 # include <Siv3D/EngineLog.hpp>
 # include <Siv3D/Scene/SceneUtility.hpp>
+# include <Siv3D/Cursor/ICursor.hpp>
+# include <Siv3D/Window.hpp>
+# include <Siv3D/Error.hpp>
 
 namespace s3d
 {
@@ -46,18 +49,13 @@ namespace s3d
 	{
 		LOG_SCOPED_DEBUG("CRenderer_GL4::~CRenderer_GL4()");
 
-		destroySceneBuffers();
+		DestroySceneBuffers(m_scene, SceneBuffers{});
 	}
 
 	StringView CRenderer_GL4::getName() const
 	{
 		static constexpr StringView name{ U"OpenGL" };
 		return name;
-	}
-
-	EngineOption::Renderer CRenderer_GL4::getRendererType() const noexcept
-	{
-		return EngineOption::Renderer::OpenGL;
 	}
 
 	void CRenderer_GL4::init()
@@ -103,15 +101,14 @@ namespace s3d
 		SIV3D_ENGINE(Shader)->init();
 		SIV3D_ENGINE(EngineShader)->init();
 
-		{
-			GLint maxSamples = 1;
-			::glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
-			m_scene.sampleCount = Clamp<uint32>(m_scene.sampleCount, 1, static_cast<uint32>(Max(maxSamples, 1)));
-			LOG_INFO(fmt::format("ℹ️ Scene MSAA: x{}", m_scene.sampleCount));
-		}
+		::glGetIntegerv(GL_MAX_SAMPLES, &m_maxSamples);
+		LOG_INFO(fmt::format("ℹ️ Scene MSAA: x{}", m_scene.sampleCount));
 
 		m_backBufferSize = SIV3D_ENGINE(Window)->getState().frameBufferSize;
-		createSceneBuffers(SIV3D_ENGINE(Window)->getState().virtualSize);
+		m_sceneState.configure(SceneConfig{}, Window::GetState());
+		m_scene = createSceneBuffers(m_sceneState.renderResolution(), m_scene.sampleCount);
+		clearScene();
+		clearBackBuffer();
 	}
 
 	void CRenderer_GL4::waitForFrame()
@@ -121,19 +118,18 @@ namespace s3d
 
 	void CRenderer_GL4::beginFrame()
 	{
+		m_sceneStyle.beginFrame();
+		clearScene();
+
 		if (const Size frameBufferSize = SIV3D_ENGINE(Window)->getState().frameBufferSize;
 			(frameBufferSize != m_backBufferSize) && (0 < frameBufferSize.x) && (0 < frameBufferSize.y))
 		{
 			LOG_DEBUG(fmt::format("CRenderer_GL4: back buffer resized to {}", frameBufferSize));
 			m_backBufferSize = frameBufferSize;
-			updateSceneBufferSize();
 		}
 
-		clearScene();
-
-		::glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		const ColorF& letterbox = m_sceneStyle.letterboxColor;
-		ClearBoundFramebuffer(m_backBufferSize, ColorF{ letterbox.r, letterbox.g, letterbox.b, 1.0 });
+		clearBackBuffer();
+		updateSceneBufferSize();
 	}
 
 	void CRenderer_GL4::flush()
@@ -156,28 +152,31 @@ namespace s3d
 		return m_sceneStyle;
 	}
 
-	void CRenderer_GL4::setSceneResizeMode(const ResizeMode resizeMode)
+	void CRenderer_GL4::configureScene(const SceneConfig& config)
 	{
-		m_sceneResizeMode = resizeMode;
-		updateSceneBufferSize();
+		auto state = m_sceneState;
+		state.configure(config, Window::GetState());
+		applySceneState(state, m_scene.sampleCount);
 	}
 
-	ResizeMode CRenderer_GL4::getSceneResizeMode() const noexcept
+	SceneConfig CRenderer_GL4::getSceneConfig() const noexcept
 	{
-		return m_sceneResizeMode;
+		return m_sceneState.config;
 	}
 
-	void CRenderer_GL4::resizeSceneBuffer(const Size size)
+	void CRenderer_GL4::setSceneSampleCount(const uint32 sampleCount)
 	{
-		if ((size.x <= 0) || (size.y <= 0) || (size == m_scene.size))
-		{
-			return;
-		}
+		applySceneState(m_sceneState, sampleCount);
+	}
 
-		LOG_DEBUG(fmt::format("CRenderer_GL4::resizeSceneBuffer({})", size));
+	uint32 CRenderer_GL4::getSceneSampleCount() const noexcept
+	{
+		return m_scene.sampleCount;
+	}
 
-		destroySceneBuffers();
-		createSceneBuffers(size);
+	const Size& CRenderer_GL4::getSceneSize() const noexcept
+	{
+		return m_sceneState.sceneSize;
 	}
 
 	const Size& CRenderer_GL4::getSceneBufferSize() const noexcept
@@ -187,7 +186,7 @@ namespace s3d
 
 	std::pair<double, RectF> CRenderer_GL4::getLetterboxComposition() const noexcept
 	{
-		return SceneMisc::CalculateLetterboxComposition(m_backBufferSize, m_scene.size);
+		return m_sceneState.composition();
 	}
 
 	void CRenderer_GL4::updateSceneSize()
@@ -206,7 +205,7 @@ namespace s3d
 		return m_vSyncEnabled;
 	}
 
-	void CRenderer_GL4::captureScreenshot()
+	bool CRenderer_GL4::captureScreenshot()
 	{
 		resolveScene();
 
@@ -219,20 +218,13 @@ namespace s3d
 		::glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, m_screenCapture.data());
 		::glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
-		// GL returns rows bottom-to-top, Image is top-to-bottom; the capture is opaque
-		// like the D3D11/Metal ones.
-		Color* const pixels = m_screenCapture.data();
-
-		for (int32 y = 0; y < (size.y / 2); ++y)
-		{
-			std::swap_ranges((pixels + (static_cast<size_t>(y) * size.x)), (pixels + (static_cast<size_t>(y + 1) * size.x)),
-				(pixels + (static_cast<size_t>(size.y - 1 - y) * size.x)));
-		}
-
+		// The capture is opaque like the window it shows.
 		for (Color& pixel : m_screenCapture)
 		{
 			pixel.a = 255;
 		}
+
+		return true;
 	}
 
 	const Image& CRenderer_GL4::getScreenCapture() const
@@ -240,80 +232,133 @@ namespace s3d
 		return m_screenCapture;
 	}
 
-	void CRenderer_GL4::bindSceneFramebuffer() const
+	void CRenderer_GL4::bindSceneFramebuffer()
 	{
+		m_scene.resolved = false;
 		::glBindFramebuffer(GL_FRAMEBUFFER, ((1 < m_scene.sampleCount) ? m_scene.msaaFramebuffer : m_scene.framebuffer));
 	}
 
-	void CRenderer_GL4::createSceneBuffers(const Size size)
+	bool CRenderer_GL4::supportsSceneSampleCount(const uint32 sampleCount) const
 	{
-		m_scene.size = size;
-		m_scene.resolved = false;
-
-		::glGenTextures(1, &m_scene.texture);
-		::glBindTexture(GL_TEXTURE_2D, m_scene.texture);
-		::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-		::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-		::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		::glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-		::glBindTexture(GL_TEXTURE_2D, 0);
-
-		::glGenFramebuffers(1, &m_scene.framebuffer);
-		::glBindFramebuffer(GL_FRAMEBUFFER, m_scene.framebuffer);
-		::glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_scene.texture, 0);
-		CheckFramebuffer("scene");
-
-		if (1 < m_scene.sampleCount)
+		if (sampleCount == 1)
 		{
-			::glGenRenderbuffers(1, &m_scene.msaaRenderbuffer);
-			::glBindRenderbuffer(GL_RENDERBUFFER, m_scene.msaaRenderbuffer);
-			::glRenderbufferStorageMultisample(GL_RENDERBUFFER, static_cast<GLsizei>(m_scene.sampleCount), GL_RGBA8, size.x, size.y);
+			return true;
+		}
+
+		if ((sampleCount == 0) || (static_cast<uint32>(m_maxSamples) < sampleCount))
+		{
+			return false;
+		}
+
+		// GL may allocate more samples than requested.
+		GLuint renderbuffer = 0;
+		::glGenRenderbuffers(1, &renderbuffer);
+		::glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
+		::glRenderbufferStorageMultisample(GL_RENDERBUFFER, static_cast<GLsizei>(sampleCount), GL_RGBA8, 1, 1);
+		GLint samples = 0;
+		::glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &samples);
+		::glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		::glDeleteRenderbuffers(1, &renderbuffer);
+		return (static_cast<uint32>(samples) == sampleCount);
+	}
+
+	GLuint CRenderer_GL4::getSceneTexture() const noexcept
+	{
+		return m_scene.texture;
+	}
+
+	GLuint CRenderer_GL4::getSceneMSAARenderbuffer() const noexcept
+	{
+		return m_scene.msaaRenderbuffer;
+	}
+
+	CRenderer_GL4::SceneBuffers CRenderer_GL4::createSceneBuffers(const Size size, const uint32 sampleCount) const
+	{
+		if (not supportsSceneSampleCount(sampleCount))
+		{
+			throw Error{ fmt::format("Scene MSAA sample count {} is not supported by the GPU", sampleCount) };
+		}
+
+		SceneBuffers buffers{ .sampleCount = sampleCount, .size = size };
+
+		// The presented texture survives a sample count change.
+		if (m_scene.texture && (m_scene.size == size))
+		{
+			buffers.texture = m_scene.texture;
+			buffers.framebuffer = m_scene.framebuffer;
+		}
+		else
+		{
+			::glGenTextures(1, &buffers.texture);
+			::glBindTexture(GL_TEXTURE_2D, buffers.texture);
+			::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+			::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			::glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+			::glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+			::glBindTexture(GL_TEXTURE_2D, 0);
+
+			::glGenFramebuffers(1, &buffers.framebuffer);
+			::glBindFramebuffer(GL_FRAMEBUFFER, buffers.framebuffer);
+			::glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffers.texture, 0);
+			CheckFramebuffer("scene");
+		}
+
+		if (1 < sampleCount)
+		{
+			::glGenRenderbuffers(1, &buffers.msaaRenderbuffer);
+			::glBindRenderbuffer(GL_RENDERBUFFER, buffers.msaaRenderbuffer);
+			::glRenderbufferStorageMultisample(GL_RENDERBUFFER, static_cast<GLsizei>(sampleCount), GL_RGBA8, size.x, size.y);
 			::glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
-			::glGenFramebuffers(1, &m_scene.msaaFramebuffer);
-			::glBindFramebuffer(GL_FRAMEBUFFER, m_scene.msaaFramebuffer);
-			::glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_scene.msaaRenderbuffer);
+			::glGenFramebuffers(1, &buffers.msaaFramebuffer);
+			::glBindFramebuffer(GL_FRAMEBUFFER, buffers.msaaFramebuffer);
+			::glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffers.msaaRenderbuffer);
 			CheckFramebuffer("MSAA scene");
 		}
 
 		::glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-		clearScene();
+		return buffers;
 	}
 
-	void CRenderer_GL4::destroySceneBuffers()
+	void CRenderer_GL4::DestroySceneBuffers(SceneBuffers& buffers, const SceneBuffers& next)
 	{
-		if (m_scene.msaaFramebuffer)
+		if (buffers.msaaFramebuffer)
 		{
-			::glDeleteFramebuffers(1, &m_scene.msaaFramebuffer);
+			::glDeleteFramebuffers(1, &buffers.msaaFramebuffer);
 		}
 
-		if (m_scene.msaaRenderbuffer)
+		if (buffers.msaaRenderbuffer)
 		{
-			::glDeleteRenderbuffers(1, &m_scene.msaaRenderbuffer);
+			::glDeleteRenderbuffers(1, &buffers.msaaRenderbuffer);
 		}
 
-		if (m_scene.framebuffer)
+		if (buffers.framebuffer && (buffers.framebuffer != next.framebuffer))
 		{
-			::glDeleteFramebuffers(1, &m_scene.framebuffer);
+			::glDeleteFramebuffers(1, &buffers.framebuffer);
 		}
 
-		if (m_scene.texture)
+		if (buffers.texture && (buffers.texture != next.texture))
 		{
-			::glDeleteTextures(1, &m_scene.texture);
+			::glDeleteTextures(1, &buffers.texture);
 		}
 
-		m_scene = SceneBuffers{ .sampleCount = m_scene.sampleCount };
+		buffers = SceneBuffers{ .sampleCount = buffers.sampleCount };
 	}
 
 	void CRenderer_GL4::clearScene()
 	{
 		bindSceneFramebuffer();
-		ClearBoundFramebuffer(m_scene.size, m_sceneStyle.backgroundColor);
+		ClearBoundFramebuffer(m_scene.size, m_sceneStyle.getFrameBackgroundColor());
 		::glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		m_scene.resolved = false;
+	}
+
+	void CRenderer_GL4::clearBackBuffer()
+	{
+		::glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		const ColorF& letterbox = m_sceneStyle.letterboxColor;
+		ClearBoundFramebuffer(m_backBufferSize, ColorF{ letterbox.r, letterbox.g, letterbox.b, 1.0 });
 	}
 
 	void CRenderer_GL4::resolveScene()
@@ -345,29 +390,65 @@ namespace s3d
 		// format is not ours to choose.
 		resolveScene();
 
-		// Letterbox rect in window space, whose origin is the bottom-left corner.
+		// The window's row 0 is its bottom row, so the destination rectangle is flipped.
 		const auto [s, viewRect] = getLetterboxComposition();
 		const GLint x0 = static_cast<GLint>(std::lround(viewRect.x));
 		const GLint x1 = static_cast<GLint>(std::lround(viewRect.x + viewRect.w));
-		const GLint y0 = static_cast<GLint>(std::lround(m_backBufferSize.y - (viewRect.y + viewRect.h)));
-		const GLint y1 = static_cast<GLint>(std::lround(m_backBufferSize.y - viewRect.y));
-		const GLenum filter = ((m_sceneStyle.textureFilter == TextureFilter::Linear) ? GL_LINEAR : GL_NEAREST);
+		const GLint top = static_cast<GLint>(std::lround(m_backBufferSize.y - viewRect.y));
+		const GLint bottom = static_cast<GLint>(std::lround(m_backBufferSize.y - (viewRect.y + viewRect.h)));
+		const GLenum filter = ((m_sceneState.config.scalingFilter == TextureFilter::Linear) ? GL_LINEAR : GL_NEAREST);
 
 		::glBindFramebuffer(GL_READ_FRAMEBUFFER, m_scene.framebuffer);
 		::glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-		::glBlitFramebuffer(0, 0, sceneSize.x, sceneSize.y, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, filter);
+		::glBlitFramebuffer(0, 0, sceneSize.x, sceneSize.y, x0, top, x1, bottom, GL_COLOR_BUFFER_BIT, filter);
 		::glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	}
 
 	void CRenderer_GL4::updateSceneBufferSize()
 	{
-		if (m_sceneResizeMode == ResizeMode::Actual)
+		auto state = m_sceneState;
+		state.updateWindow(Window::GetState());
+		applySceneState(state, m_scene.sampleCount);
+	}
+
+	void CRenderer_GL4::applySceneState(const SceneMisc::RenderState& state, const uint32 sampleCount)
+	{
+		const bool stateChanged = (state != m_sceneState);
+		const bool samplesChanged = (sampleCount != m_scene.sampleCount);
+
+		if (not stateChanged && not samplesChanged)
 		{
-			resizeSceneBuffer(SIV3D_ENGINE(Window)->getState().frameBufferSize);
+			return;
 		}
-		else if (m_sceneResizeMode == ResizeMode::Virtual)
+
+		SceneMisc::ValidateSceneSize(state.sceneSize);
+		const Size renderResolution = state.renderResolution();
+		SceneMisc::ValidateSceneSize(renderResolution);
+		const bool dimensionsChanged = ((renderResolution != getSceneBufferSize()) || (state.sceneSize != m_sceneState.sceneSize));
+		const bool replaceBuffer = ((renderResolution != getSceneBufferSize()) || samplesChanged);
+
+		if (replaceBuffer)
 		{
-			resizeSceneBuffer(SIV3D_ENGINE(Window)->getState().virtualSize);
+			const SceneBuffers buffers = createSceneBuffers(renderResolution, sampleCount);
+			DestroySceneBuffers(m_scene, buffers);
+			m_scene = buffers;
+		}
+
+		if (dimensionsChanged || samplesChanged)
+		{
+			clearScene();
+			clearBackBuffer();
+		}
+
+		if (dimensionsChanged)
+		{
+			SIV3D_ENGINE(Renderer2D)->setSceneScale(Float2{ (float(renderResolution.x) / state.sceneSize.x), (float(renderResolution.y) / state.sceneSize.y) });
+		}
+
+		if (stateChanged)
+		{
+			m_sceneState = state;
+			SIV3D_ENGINE(Cursor)->updateBaseWindowTransform();
 		}
 	}
 }
