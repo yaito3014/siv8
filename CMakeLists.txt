@@ -142,7 +142,6 @@ file(GLOB_RECURSE SIV3D_COMMON_SOURCES CONFIGURE_DEPENDS
 if(UNIX AND NOT APPLE)
     set(SIV3D_LINUX_UNIMPLEMENTED
         "Siv3D/ChildProcess/SivChildProcess\\.cpp"
-        "Siv3D/DirectoryWatcher/SivDirectoryWatcher\\.cpp"
     )
     foreach(pattern IN LISTS SIV3D_LINUX_UNIMPLEMENTED)
         list(FILTER SIV3D_COMMON_SOURCES EXCLUDE REGEX "${pattern}")
