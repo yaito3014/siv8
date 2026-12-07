@@ -51,6 +51,7 @@ namespace s3d
 		m_vertexShaders << VertexShader::GLSL(std::string{ GLSL_VS_FullScreenTriangle }, U"main");
 		m_vertexShaders << VertexShader::GLSL(Cat({ GLSL_VSPrefix, GLSL_VS_Shape }), U"main");
 		m_vertexShaders << VertexShader::GLSL(Cat({ GLSL_VSPrefix, GLSL_VS_Pattern }), U"main");
+		m_vertexShaders << VertexShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_VS_TextureProcessing }), U"main");
 
 		// Order MUST match the EnginePS enum.
 		m_pixelShaders.clear();
@@ -79,6 +80,16 @@ namespace s3d
 		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_PSPrefix, GLSL_PSPatternPrefix, GLSL_PS_PatternRipple }), U"main");
 		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_PSPrefix, GLSL_PSPatternPrefix, GLSL_PS_PatternWeave }), U"main");
 		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_PSPrefix, GLSL_PSPatternPrefix, GLSL_PS_PatternTruchet }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingResample }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingResampleRegion }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingDownsample }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingDownsampleRegion }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingGaussian }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingGaussianRegion }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingDualUp }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingDualUpRegion }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingDualBlend }), U"main");
+		m_pixelShaders << PixelShader::GLSL(Cat({ GLSL_TextureProcessingPrefix, GLSL_PSTextureProcessingPrefix, GLSL_PS_ProcessingDualBlendRegion }), U"main");
 
 		// Surface any compile failures (createV/PSFromSource also logs the GL log).
 		for (size_t i = 0; i < m_vertexShaders.size(); ++i)

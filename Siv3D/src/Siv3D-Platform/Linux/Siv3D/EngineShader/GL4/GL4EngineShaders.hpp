@@ -21,8 +21,8 @@
 //	Conventions matching the GL4 renderer:
 //	- vertex attribute locations 0=position, 1=uv, 2=color (the VAO layout).
 //	- varyings carry explicit locations so separable VS/PS pair in the pipeline.
-//	- patterns read gl_FragCoord with layout(origin_upper_left) so the math
-//	  matches D3D11 SV_Position (top-left pixel origin); no manual Y-flip.
+//	- render targets store their top row at window y = 0, so gl_FragCoord
+//	  matches D3D11 SV_Position without a flip.
 //	- textures are sampled with v_uv directly (CTexture_GL4 uploads un-flipped).
 
 namespace s3d::detail
@@ -104,11 +104,9 @@ vec4 s3d_shapeColor(vec4 c) { return (c + (g_colorAdd * c.a)); }
 vec4 s3d_textureColor(vec4 v, vec4 t) { v *= t; return (v + (g_colorAdd * v.a)); }
 )glsl";
 
-	// Pattern prefix: adds the effect block + pattern helpers, and reads
-	// gl_FragCoord with a top-left origin to match the D3D11 math.
+	// Pattern prefix: adds the effect block + pattern helpers.
 	constexpr std::string_view GLSL_PSPatternPrefix =
-R"glsl(layout(origin_upper_left) in vec4 gl_FragCoord;
-layout(std140) uniform PSEffectConstants2D
+R"glsl(layout(std140) uniform PSEffectConstants2D
 {
 	vec4 g_patternUVTransform[2];
 	vec4 g_patternBackgroundColor;
@@ -542,6 +540,122 @@ uniform sampler2D g_texture0;
 void main()
 {
 	o_color = vec4(texture(g_texture0, v_uv).rgb, 1.0);
+}
+)glsl";
+
+	//
+	//	Texture processing (texture_processing.hlsl)
+	//
+	constexpr std::string_view GLSL_TextureProcessingPrefix =
+R"glsl(#version 410 core
+#extension GL_ARB_shading_language_420pack : require
+layout(std140, binding = 0) uniform TextureProcessingConstants
+{
+	vec4 g_sourceUV;
+	vec4 g_sourceBounds;
+	vec4 g_secondaryUV;
+	vec4 g_secondaryBounds;
+	vec4 g_parameters;
+};
+)glsl";
+
+	// Row 0 of a target is its top row, so uv.y grows with clip y.
+	constexpr std::string_view GLSL_VS_TextureProcessing =
+R"glsl(out gl_PerVertex { vec4 gl_Position; };
+layout(location = 0) out vec2 v_uv;
+layout(location = 1) out vec2 v_secondaryUV;
+void main()
+{
+	gl_Position = vec4(((gl_VertexID == 2) ? 3.0 : -1.0), ((gl_VertexID == 1) ? 3.0 : -1.0), 0.0, 1.0);
+	vec2 uv = vec2(((gl_VertexID == 2) ? 2.0 : 0.0), ((gl_VertexID == 1) ? 2.0 : 0.0));
+	v_uv = (g_sourceUV.xy + uv * g_sourceUV.zw);
+	v_secondaryUV = (g_secondaryUV.xy + uv * g_secondaryUV.zw);
+}
+)glsl";
+
+	constexpr std::string_view GLSL_PSTextureProcessingPrefix =
+R"glsl(layout(std140, binding = 1) uniform TextureProcessingGaussianSamples
+{
+	vec4 g_gaussianSamples[49];
+};
+layout(binding = 0) uniform sampler2D g_texture0;
+layout(binding = 1) uniform sampler2D g_texture1;
+layout(location = 0) in vec2 v_uv;
+layout(location = 1) in vec2 v_secondaryUV;
+layout(location = 0) out vec4 o_color;
+vec4 s3d_processingSample(vec2 uv, bool bounded)
+{
+	return textureLod(g_texture0, (bounded ? clamp(uv, g_sourceBounds.xy, g_sourceBounds.zw) : uv), 0.0);
+}
+vec4 s3d_processingDownsample(vec2 uv, bool bounded)
+{
+	vec2 offset = g_parameters.xy;
+	return (s3d_processingSample(uv + vec2(-offset.x, -offset.y), bounded)
+		+ s3d_processingSample(uv + vec2(offset.x, -offset.y), bounded)
+		+ s3d_processingSample(uv + vec2(-offset.x, offset.y), bounded)
+		+ s3d_processingSample(uv + offset, bounded)) * 0.25;
+}
+vec4 s3d_processingGaussian(vec2 uv, bool bounded)
+{
+	vec4 result = s3d_processingSample(uv, bounded) * g_gaussianSamples[0].x;
+	for (uint i = 1u; i < uint(g_parameters.w); ++i)
+	{
+		vec2 offset = g_parameters.xy * g_gaussianSamples[i].y;
+		result += (s3d_processingSample(uv - offset, bounded)
+			+ s3d_processingSample(uv + offset, bounded)) * g_gaussianSamples[i].x;
+	}
+	return result;
+}
+vec4 s3d_processingDualUp(vec2 uv, bool bounded)
+{
+	vec2 offset = g_parameters.xy;
+	return (s3d_processingSample(uv + vec2(-2.0 * offset.x, 0.0), bounded)
+		+ s3d_processingSample(uv + vec2(2.0 * offset.x, 0.0), bounded)
+		+ s3d_processingSample(uv + vec2(0.0, -2.0 * offset.y), bounded)
+		+ s3d_processingSample(uv + vec2(0.0, 2.0 * offset.y), bounded)
+		+ 2.0 * (s3d_processingSample(uv + vec2(-offset.x, -offset.y), bounded)
+			+ s3d_processingSample(uv + vec2(offset.x, -offset.y), bounded)
+			+ s3d_processingSample(uv + vec2(-offset.x, offset.y), bounded)
+			+ s3d_processingSample(uv + offset, bounded))) / 12.0;
+}
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingResample = R"glsl(void main() { o_color = s3d_processingSample(v_uv, false); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingResampleRegion = R"glsl(void main() { o_color = s3d_processingSample(v_uv, true); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingDownsample = R"glsl(void main() { o_color = s3d_processingDownsample(v_uv, false); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingDownsampleRegion = R"glsl(void main() { o_color = s3d_processingDownsample(v_uv, true); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingGaussian = R"glsl(void main() { o_color = s3d_processingGaussian(v_uv, false); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingGaussianRegion = R"glsl(void main() { o_color = s3d_processingGaussian(v_uv, true); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingDualUp = R"glsl(void main() { o_color = s3d_processingDualUp(v_uv, false); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingDualUpRegion = R"glsl(void main() { o_color = s3d_processingDualUp(v_uv, true); }
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingDualBlend =
+R"glsl(void main()
+{
+	o_color = mix(textureLod(g_texture1, v_secondaryUV, 0.0), s3d_processingDualUp(v_uv, false), g_parameters.z);
+}
+)glsl";
+
+	constexpr std::string_view GLSL_PS_ProcessingDualBlendRegion =
+R"glsl(void main()
+{
+	o_color = mix(textureLod(g_texture1, clamp(v_secondaryUV, g_secondaryBounds.xy, g_secondaryBounds.zw), 0.0),
+		s3d_processingDualUp(v_uv, true), g_parameters.z);
 }
 )glsl";
 }
