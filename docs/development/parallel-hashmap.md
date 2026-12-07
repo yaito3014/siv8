@@ -2,7 +2,7 @@
 
 Siv3D bundles eight headers from
 [The Parallel Hashmap](https://github.com/greg7mdp/parallel-hashmap) under
-[include/ThirdParty/parallel_hashmap](../../Siv3D/include/ThirdParty/parallel_hashmap).
+`Siv3D/include/ThirdParty/parallel_hashmap`.
 [ThirdParty.md](../../ThirdParty.md) records the release version.
 [HashMap](../../Siv3D/include/Siv3D/HashMap.hpp),
 [HashSet](../../Siv3D/include/Siv3D/HashSet.hpp),

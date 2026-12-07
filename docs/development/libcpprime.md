@@ -20,7 +20,7 @@ Version 1.4 renamed `IsPrimeNoTable` to `IsPrimeCompact`; update the include and
 forwarding call together when following future upstream API changes.
 
 Import only the compact dependency closure in
-[ThirdParty/libcpprime](../../Siv3D/include/ThirdParty/libcpprime):
+`Siv3D/include/ThirdParty/libcpprime`:
 `IsPrimeCompact.hpp`, `internal/Environment.hpp`, `internal/IsPrimeCommon.hpp`,
 `internal/Utils.hpp`, `internal/IsPrimeTable10.txt`, `internal/IsPrimeBases32.txt`,
 and `internal/IsPrimeBases64Compact.txt`, plus upstream's `LICENSE`.

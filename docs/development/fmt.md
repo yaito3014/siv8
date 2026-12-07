@@ -2,9 +2,9 @@
 
 Siv3D bundles a subset of [fmt](https://github.com/fmtlib/fmt), with its release
 version recorded in [ThirdParty.md](../../ThirdParty.md). The public headers are
-under [include/ThirdParty/fmt](../../Siv3D/include/ThirdParty/fmt), while
-[format.cc](../../Siv3D/src/ThirdParty/fmt/format.cc) and
-[format-inl.h](../../Siv3D/src/ThirdParty/fmt/format-inl.h) live under
+under `Siv3D/include/ThirdParty/fmt`, while
+`Siv3D/src/ThirdParty/fmt/format.cc` and
+`Siv3D/src/ThirdParty/fmt/format-inl.h` live under
 `src/ThirdParty/fmt` and are built as part of the engine.
 
 ## Updating

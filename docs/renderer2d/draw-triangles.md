@@ -7,8 +7,8 @@ uses `vertexID / 3` to select a triangle and `vertexID % 3` to select its corner
 This is a triangle list, not an instanced draw.
 
 Create the shader and parameter storage before the drawing loop. The paired
-[HLSL](../../WindowsDesktop/App/example/shader/hlsl/procedural_triangles.hlsl)
-and [MSL](../../macOS/App/example/shader/msl/procedural_triangles.metal) examples
+[HLSL](../../App/app/example/shader/hlsl/procedural_triangles.hlsl)
+and [MSL](../../App/app/example/shader/msl/procedural_triangles.metal) examples
 use three Float4 values: origin and size, spacing and rotation (cosine, sine),
 and straight RGBA color. Update those parameters and construct a constant-buffer
 scope around each group of draws. A single call can generate an entire row of

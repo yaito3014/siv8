@@ -1,7 +1,7 @@
 # simdutf maintenance
 
 Siv3D bundles the official `simdutf.h` and `simdutf.cpp` release amalgamations in
-[src/ThirdParty/simdutf](../../Siv3D/src/ThirdParty/simdutf).
+`Siv3D/src/ThirdParty/simdutf`.
 [ThirdParty.md](../../ThirdParty.md) records the release version.
 [Unicode](../../Siv3D/src/Siv3D/Unicode/SivUnicode.cpp) uses them for character
 conversion and validation;

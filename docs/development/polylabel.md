@@ -16,7 +16,7 @@ requires a separate implementation review and validation.
 ## Local integration
 
 The only local changes in
-[polylabel.hpp](../../Siv3D/src/ThirdParty/mapbox/polylabel.hpp) are its four
+`Siv3D/src/ThirdParty/mapbox/polylabel.hpp` are its four
 geometry includes, which use `<ThirdParty/mapbox/geometry/...>` instead of
 `<mapbox/geometry/...>`. Preserve these paths when comparing or replacing the
 header. The adjacent geometry headers belong to the separately versioned

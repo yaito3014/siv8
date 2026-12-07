@@ -1,7 +1,7 @@
 # stb_image_resize2 maintenance
 
 Siv3D bundles the single
-[stb_image_resize2.h](../../Siv3D/src/ThirdParty/stb/stb_image_resize2.h)
+`Siv3D/src/ThirdParty/stb/stb_image_resize2.h`
 header from the official
 [stb_image_resize repository](https://github.com/nothings/stb_image_resize).
 The older copy in `nothings/stb/deprecated/` is no longer the update source.

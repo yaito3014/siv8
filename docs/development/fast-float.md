@@ -1,6 +1,6 @@
 # fast_float maintenance
 
-The [vendored header](../../Siv3D/src/ThirdParty/fast_float/fast_float.h) is the
+The vendored header (`Siv3D/src/ThirdParty/fast_float/fast_float.h`) is the
 unmodified single-header distribution from
 [fast_float](https://github.com/fastfloat/fast_float).
 [ThirdParty.md](../../ThirdParty.md) records its release version.

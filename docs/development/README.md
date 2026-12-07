@@ -77,7 +77,7 @@ name, wildcard, or tag runs it; there is no `--no-skip` option. Put
 
 ### Windows Release test optimization
 
-The [Windows test application](../../WindowsDesktop/Siv3D-Test.vcxproj) defaults
+The Windows test application (`WindowsDesktop/Siv3D-Test.vcxproj`) defaults
 to `/O2` with `WholeProgramOptimization=false` for Release x64. MSVC 14.52
 (v145) can crash during link-time code generation (LTCG) when linking the full
 test executable. The engine static library already compiles without `/GL`.

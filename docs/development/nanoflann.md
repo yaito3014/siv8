@@ -1,7 +1,7 @@
 # nanoflann maintenance
 
 Siv3D bundles the single upstream
-[nanoflann.hpp](../../Siv3D/include/ThirdParty/nanoflann/nanoflann.hpp) header.
+`Siv3D/include/ThirdParty/nanoflann/nanoflann.hpp` header.
 [ThirdParty.md](../../ThirdParty.md) records the release version.
 [KDTree.hpp](../../Siv3D/include/Siv3D/KDTree.hpp) and
 [KDTree.ipp](../../Siv3D/include/Siv3D/detail/KDTree.ipp) integrate its static
