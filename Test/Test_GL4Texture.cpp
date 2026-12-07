@@ -176,8 +176,8 @@ TEST_CASE("GL4Texture.SuppliedMipmaps")
 	CHECK(ReadRGBA8(texture.id, 2, Size{ 2, 2 }).all([](const Color& c) { return (c == Palette::Blue); }));
 	CHECK(ReadRGBA8(texture.id, 3, Size{ 1, 1 }).front() == Palette::White);
 
-	const ScopedTextureID noMipmap{ TextureBackend().create(image, mipmaps, TextureDesc::NoMipmap) };
-	CHECK(TextureBackend().getMipLevels(noMipmap.id) == 1);
+	// Texture drops supplied mipmaps for NoMipmap before calling the backend, which uploads every level it is given.
+	CHECK(Texture{ image, mipmaps, TextureDesc::NoMipmap }.mipLevels() == 1);
 
 	const ScopedTextureID srgb{ TextureBackend().create(image, {}, TextureDesc::NoMipmapSRGB) };
 	CHECK(TextureBackend().getFormat(srgb.id) == TextureFormat::R8G8B8A8_Unorm_SRGB);
@@ -203,7 +203,7 @@ TEST_CASE("GL4Texture.DynamicFill")
 	CHECK(TextureBackend().fill(texture.id, ColorF{ Palette::Red }, true));
 	CHECK(ReadRGBA8(texture.id, 0, size).all([](const Color& c) { return (c == Palette::Red); }));
 
-	CHECK(TextureBackend().fillRegion(texture.id, ColorF{ Palette::Blue }, Rect{ 1, 1, 2, 2 }));
+	CHECK(TextureBackend().fillRegion(texture.id, ColorF{ Palette::Blue }, Rect{ 1, 1, 2, 2 }, true));
 	{
 		const Array<Color> pixels = ReadRGBA8(texture.id, 0, size);
 		CHECK(pixels[(1 * size.x) + 1] == Palette::Blue);
@@ -239,7 +239,7 @@ TEST_CASE("GL4Texture.DynamicFill")
 	}
 
 	CHECK_FALSE(TextureBackend().fill(texture.id, Array<Byte>(8), (size.x * 4), true));
-	CHECK_FALSE(TextureBackend().fillRegion(texture.id, ColorF{ Palette::Blue }, Rect{ 4, 0, 2, 1 }));
+	CHECK_FALSE(TextureBackend().fillRegion(texture.id, ColorF{ Palette::Blue }, Rect{ 4, 0, 2, 1 }, true));
 	CHECK_FALSE(TextureBackend().fillRegion(texture.id, Array<Byte>(64), 3, Rect{ 0, 0, 2, 2 }, true));
 }
 
@@ -250,7 +250,7 @@ TEST_CASE("GL4Texture.StaticTextureRejectsFill")
 	REQUIRE(not texture.id.isNull());
 	CHECK_FALSE(TextureBackend().fill(texture.id, ColorF{ Palette::Blue }, true));
 	CHECK_FALSE(TextureBackend().fill(texture.id, std::as_bytes(std::span{ image }), image.bytesPerRow(), true));
-	CHECK_FALSE(TextureBackend().fillRegion(texture.id, ColorF{ Palette::Blue }, Rect{ 0, 0, 1, 1 }));
+	CHECK_FALSE(TextureBackend().fillRegion(texture.id, ColorF{ Palette::Blue }, Rect{ 0, 0, 1, 1 }, true));
 	CHECK(ReadRGBA8(texture.id, 0, image.size()).all([](const Color& c) { return (c == Palette::Red); }));
 }
 

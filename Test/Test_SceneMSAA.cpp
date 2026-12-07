@@ -14,6 +14,9 @@
 # elif SIV3D_PLATFORM(MACOS)
 // Xcode compiles this file as Objective-C++ with NO_S3D_USING.
 # include <Siv3D/Renderer/Metal/CRenderer_Metal.hpp>
+# elif SIV3D_PLATFORM(LINUX)
+# include <Siv3D/Renderer/GL4/CRenderer_GL4.hpp>
+# include <Siv3D/Common/OpenGL.hpp>
 # endif
 
 namespace s3d
@@ -55,9 +58,12 @@ namespace s3d
 			UINT qualityLevels = 0;
 			return (SUCCEEDED(renderer->getDevice().getDevice()->CheckMultisampleQualityLevels(
 				DXGI_FORMAT_R8G8B8A8_UNORM, FromEnum(samples), &qualityLevels)) && (qualityLevels > 0));
-		# else
+		# elif SIV3D_PLATFORM(MACOS)
 			auto* renderer = static_cast<CRenderer_Metal*>(SIV3D_ENGINE(Renderer));
 			return renderer->getDevice()->supportsTextureSampleCount(FromEnum(samples));
+		# else
+			auto* renderer = static_cast<CRenderer_GL4*>(SIV3D_ENGINE(Renderer));
+			return renderer->supportsSceneSampleCount(FromEnum(samples));
 		# endif
 		}
 
@@ -75,13 +81,41 @@ namespace s3d
 				scene->GetDesc(&desc);
 				return desc.SampleDesc.Count;
 			}
-		# else
+		# elif SIV3D_PLATFORM(MACOS)
 			MetalInternalTexture2D scene;
 			MetalInternalTexture2D resolved;
 
 			const void* sceneAddress() const { return scene.getTexture(); }
 			const void* resolvedAddress() const { return resolved.getTexture(); }
 			uint32 sampleCount() const { return static_cast<uint32>(scene.getTexture()->sampleCount()); }
+		# else
+			// GL names are only unique within an object type, so the type is part of the identity.
+			struct GLObject
+			{
+				GLenum type = GL_NONE;
+				GLuint name = 0;
+
+				uint64 identity() const { return ((uint64{ type } << 32) | name); }
+			};
+
+			GLObject scene;
+			GLObject resolved;
+
+			uint64 sceneAddress() const { return scene.identity(); }
+			uint64 resolvedAddress() const { return resolved.identity(); }
+			uint32 sampleCount() const
+			{
+				if (scene.type != GL_RENDERBUFFER)
+				{
+					return 1;
+				}
+
+				GLint samples = 0;
+				::glBindRenderbuffer(GL_RENDERBUFFER, scene.name);
+				::glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &samples);
+				::glBindRenderbuffer(GL_RENDERBUFFER, 0);
+				return static_cast<uint32>(samples);
+			}
 		# endif
 		};
 
@@ -91,11 +125,17 @@ namespace s3d
 			auto& buffer = static_cast<CRenderer_D3D11*>(SIV3D_ENGINE(Renderer))->getBackBuffer();
 			return { ComPtr<ID3D11Texture2D>{ buffer.getSceneTexture() },
 				ComPtr<ID3D11Texture2D>{ buffer.getCaptureTexture().first } };
-		# else
+		# elif SIV3D_PLATFORM(MACOS)
 			auto* renderer = static_cast<CRenderer_Metal*>(SIV3D_ENGINE(Renderer));
 			return { ((Scene::GetMSAASampleCount() == MSAASampleCount::NoMSAA)
 				? renderer->getSceneTextureNonMSAA() : renderer->getSceneTextureMSAA()),
 				renderer->getSceneTextureNonMSAA() };
+		# else
+			auto* renderer = static_cast<CRenderer_GL4*>(SIV3D_ENGINE(Renderer));
+			const SceneResources::GLObject resolved{ GL_TEXTURE, renderer->getSceneTexture() };
+			return { ((Scene::GetMSAASampleCount() == MSAASampleCount::NoMSAA)
+				? resolved : SceneResources::GLObject{ GL_RENDERBUFFER, renderer->getSceneMSAARenderbuffer() }),
+				resolved };
 		# endif
 		}
 
@@ -301,7 +341,7 @@ namespace s3d
 		auto& buffer = renderer->getBackBuffer();
 		D3D11ScreenCapture readback;
 		readback.init(renderer->getDevice());
-	# else
+	# elif SIV3D_PLATFORM(MACOS)
 		auto* renderer = static_cast<CRenderer_Metal*>(SIV3D_ENGINE(Renderer));
 		auto descriptor = NS::TransferPtr(MTL::TextureDescriptor::alloc()->init());
 		descriptor->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
@@ -311,6 +351,8 @@ namespace s3d
 		descriptor->setStorageMode(MTL::StorageModeShared);
 		auto target = NS::TransferPtr(renderer->getDevice()->newTexture(descriptor.get()));
 		REQUIRE(target.get());
+	# else
+		auto* renderer = static_cast<CRenderer_GL4*>(SIV3D_ENGINE(Renderer));
 	# endif
 		for (const Size size : { targetSize, Size{ 80, 60 } })
 		{
@@ -328,9 +370,21 @@ namespace s3d
 				buffer.renderSceneToBackBuffer();
 				REQUIRE(readback.capture(buffer.getBackBufferTexture(), targetSize));
 				CHECK(readback.getImage()[center.y][center.x] == Palette::Red);
-			# else
+			# elif SIV3D_PLATFORM(MACOS)
 				auto command = NS::RetainPtr(renderer->getFrameContext().getCommandBuffer());
 				renderer->renderSceneToBackBuffer(command.get(), target.get());
+			# else
+				// Equal dimensions and smaller scenes both resolve, then blit into the window.
+				renderer->renderSceneToBackBuffer();
+				uint8 pixel[4]{};
+				::glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+				::glReadBuffer(GL_BACK);
+				::glPixelStorei(GL_PACK_ALIGNMENT, 1);
+				// The window's row 0 is its bottom row.
+				::glReadPixels(center.x, (targetSize.y - 1 - center.y), 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+				CHECK(pixel[0] == 255);
+				CHECK(pixel[1] == 0);
+				CHECK(pixel[2] == 0);
 			# endif
 				const Image image = CaptureScene();
 				CHECK(image.size() == size);

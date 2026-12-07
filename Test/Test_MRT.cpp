@@ -33,6 +33,21 @@ namespace s3d
 
 		PixelShader Shader(const std::span<const Float4> colors)
 		{
+		# if SIV3D_PLATFORM(LINUX)
+			std::string source = "#version 410 core\n";
+			for (size_t i = 0; i < colors.size(); ++i)
+			{
+				source += fmt::format("layout(location = {}) out vec4 c{};\n", i, i);
+			}
+			source += "void main() {\n";
+			for (size_t i = 0; i < colors.size(); ++i)
+			{
+				const auto c = colors[i];
+				source += fmt::format("c{} = vec4({}, {}, {}, {});\n", i, c.x, c.y, c.z, c.w);
+			}
+			source += "}\n";
+			return PixelShader::GLSL(source, U"main");
+		# else
 			std::string source;
 		# if SIV3D_PLATFORM(MACOS)
 			source = "#include <metal_stdlib>\nusing namespace metal;\n";
@@ -61,6 +76,7 @@ namespace s3d
 			return PixelShader::MSL(source, U"Main");
 		# else
 			return PixelShader::HLSL(source, U"Main");
+		# endif
 		# endif
 		}
 

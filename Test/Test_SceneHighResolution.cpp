@@ -422,8 +422,12 @@ TEST_CASE("SceneHighResolution.standard_drawing_matches_explicit_scale")
 	const ScopedScissorRect2D scissor{ none };
 	const Font msdf{ FontMethod::MSDF, 24 };
 	const Font bitmap{ 24 };
+# if SIV3D_PLATFORM(LINUX)
+	const VertexShader vs = VertexShader::GLSL(U"example/shader/glsl/constant_buffer_offset.vert", U"main");
+# else
 	const VertexShader vs = HLSL{ U"example/shader/hlsl/constant_buffer.hlsl", U"VS_Offset" }
 		| MSL{ U"example/shader/msl/constant_buffer.metal", U"VS_Offset" };
+# endif
 	REQUIRE(msdf);
 	REQUIRE(bitmap);
 	REQUIRE(vs);

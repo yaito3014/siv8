@@ -12,18 +12,23 @@
 # include "../Siv3D/src/Siv3D-Platform/WindowsDesktop/Siv3D/Renderer2D/D3D11/D3D11Renderer2DCommandManager.hpp"
 # elif SIV3D_PLATFORM(MACOS)
 # include "../Siv3D/src/Siv3D-Platform/macOS/Siv3D/Renderer2D/Metal/MetalRenderer2DCommandManager.hpp"
+# elif SIV3D_PLATFORM(LINUX)
+# include "../Siv3D/src/Siv3D-Platform/Linux/Siv3D/Renderer2D/GL4/GL4Renderer2DCommandManager.hpp"
 # endif
 
-# if SIV3D_PLATFORM(WINDOWS) || SIV3D_PLATFORM(MACOS)
+# if SIV3D_PLATFORM(WINDOWS) || SIV3D_PLATFORM(MACOS) || SIV3D_PLATFORM(LINUX)
 
 namespace
 {
 # if SIV3D_PLATFORM(WINDOWS)
 	using CommandManager = D3D11Renderer2DCommandManager;
 	using CommandType = D3D11Renderer2DCommandType;
-# else
+# elif SIV3D_PLATFORM(MACOS)
 	using CommandManager = MetalRenderer2DCommandManager;
 	using CommandType = MetalRenderer2DCommandType;
+# else
+	using CommandManager = GL4Renderer2DCommandManager;
+	using CommandType = GL4Renderer2DCommandType;
 # endif
 }
 

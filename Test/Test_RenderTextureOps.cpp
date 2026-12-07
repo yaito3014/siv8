@@ -678,9 +678,27 @@ float4 TestVS(uint id : SV_VertexID) : SV_POSITION
 }
 Output TestPS() { Output o; o.a = color; o.b = color.bgra; return o; }
 )";
+	const std::string glslVS = R"(#version 410 core
+#extension GL_ARB_shading_language_420pack : require
+layout(std140, binding = 2) uniform Offset { vec4 offset; };
+void main()
+{
+    gl_Position = vec4(gl_VertexID == 2 ? 3.0 : -1.0, gl_VertexID == 1 ? 3.0 : -1.0, 0, 1) + offset;
+}
+)";
+	const std::string glslPS = R"(#version 410 core
+#extension GL_ARB_shading_language_420pack : require
+layout(std140, binding = 3) uniform Color { vec4 color; };
+layout(location = 0) out vec4 a;
+layout(location = 1) out vec4 b;
+void main() { a = color; b = color.bgra; }
+)";
 # if SIV3D_PLATFORM(MACOS)
 	const VertexShader vs = VertexShader::MSL(metal, U"TestVS");
 	const PixelShader ps = PixelShader::MSL(metal, U"TestPS");
+# elif SIV3D_PLATFORM(LINUX)
+	const VertexShader vs = VertexShader::GLSL(glslVS, U"main");
+	const PixelShader ps = PixelShader::GLSL(glslPS, U"main");
 # else
 	const VertexShader vs = VertexShader::HLSL(hlsl, U"TestVS");
 	const PixelShader ps = PixelShader::HLSL(hlsl, U"TestPS");

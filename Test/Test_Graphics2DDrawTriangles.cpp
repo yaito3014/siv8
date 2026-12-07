@@ -13,8 +13,10 @@
 
 # if SIV3D_PLATFORM(WINDOWS)
 # include "../Siv3D/src/Siv3D-Platform/WindowsDesktop/Siv3D/Renderer2D/D3D11/D3D11Renderer2DCommandManager.hpp"
-# else
+# elif SIV3D_PLATFORM(MACOS)
 # include "../Siv3D/src/Siv3D-Platform/macOS/Siv3D/Renderer2D/Metal/MetalRenderer2DCommandManager.hpp"
+# else
+# include "../Siv3D/src/Siv3D-Platform/Linux/Siv3D/Renderer2D/GL4/GL4Renderer2DCommandManager.hpp"
 # endif
 
 namespace
@@ -22,9 +24,12 @@ namespace
 # if SIV3D_PLATFORM(WINDOWS)
 	using CommandManager = D3D11Renderer2DCommandManager;
 	using CommandType = D3D11Renderer2DCommandType;
-# else
+# elif SIV3D_PLATFORM(MACOS)
 	using CommandManager = MetalRenderer2DCommandManager;
 	using CommandType = MetalRenderer2DCommandType;
+# else
+	using CommandManager = GL4Renderer2DCommandManager;
+	using CommandType = GL4Renderer2DCommandType;
 # endif
 
 	struct Parameters
@@ -36,14 +41,49 @@ namespace
 
 	VertexShader LoadVS()
 	{
+	# if SIV3D_PLATFORM(LINUX)
+		// GLSL counterpart of VS_Procedural in example/shader/hlsl/procedural_triangles.hlsl.
+		return VertexShader::GLSL(std::string{ R"(#version 410 core
+#extension GL_ARB_shading_language_420pack : require
+out gl_PerVertex { vec4 gl_Position; };
+layout(location = 0) out vec4 v_colorPMA;
+layout(location = 1) out vec2 v_uv;
+layout(std140) uniform VSConstants2D { vec4 g_transform[3]; vec4 g_colorMul; };
+layout(std140, binding = 2) uniform Triangles { vec4 g_originSize; vec4 g_stepRotation; vec4 g_color; };
+void main()
+{
+	const vec2 corners[3] = vec2[3](vec2(0, 0), vec2(1, 0), vec2(0, 1));
+	const vec2 corner = corners[gl_VertexID % 3] * g_originSize.zw;
+	const float cosine = g_stepRotation.z, sine = g_stepRotation.w;
+	const vec2 rotated = vec2(corner.x * cosine - corner.y * sine, corner.x * sine + corner.y * cosine);
+	const vec2 position = g_originSize.xy + rotated + float(gl_VertexID / 3) * g_stepRotation.xy;
+	const vec4 clip = position.x * g_transform[0] + position.y * g_transform[1] + g_transform[2];
+	const vec4 color = g_color * g_colorMul;
+	gl_Position = vec4(clip.xy, 0, clip.w);
+	v_colorPMA = vec4(color.rgb * color.a, color.a);
+	v_uv = corners[gl_VertexID % 3];
+}
+)" }, U"main");
+	# else
 		return HLSL{ U"example/shader/hlsl/procedural_triangles.hlsl", U"VS_Procedural" }
 			| MSL{ U"example/shader/msl/procedural_triangles.metal", U"VS_Procedural" };
+	# endif
 	}
 
 	PixelShader LoadPS()
 	{
+	# if SIV3D_PLATFORM(LINUX)
+		return PixelShader::GLSL(std::string{ R"(#version 410 core
+layout(location = 0) in vec4 v_colorPMA;
+layout(location = 1) in vec2 v_uv;
+layout(location = 0) out vec4 o_color;
+layout(std140) uniform PSConstants2D { vec4 g_patternBackgroundColorMul; vec4 g_colorAdd; vec4 g_sdfParam; vec4 g_sdfOutlineColorPMA; vec4 g_sdfShadowColorPMA; };
+void main() { o_color = v_colorPMA + g_colorAdd * v_colorPMA.a; }
+)" }, U"main");
+	# else
 		return HLSL{ U"example/shader/hlsl/procedural_triangles.hlsl", U"PS_Procedural" }
 			| MSL{ U"example/shader/msl/procedural_triangles.metal", U"PS_Procedural" };
+	# endif
 	}
 
 	struct SceneScope
@@ -157,7 +197,7 @@ TEST_CASE("Graphics2DDrawTriangles.command_order_and_counts")
 	CHECK(manager.hasDraws());
 # endif
 	manager.reset();
-# if SIV3D_PLATFORM(MACOS)
+# if SIV3D_PLATFORM(MACOS) || SIV3D_PLATFORM(LINUX)
 	CHECK_FALSE(manager.hasDraws());
 	manager.pushProceduralDraw(3);
 	CHECK(manager.hasDraws());

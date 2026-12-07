@@ -366,10 +366,15 @@ TEST_CASE("ScopedRenderTarget2D.scene_msaa_resolution_and_frame_continuation")
 TEST_CASE("ScopedRenderTarget2D.custom_shaders_and_constant_buffers")
 {
 	const DrawState state;
+# if SIV3D_PLATFORM(LINUX)
+	const VertexShader vs = VertexShader::GLSL(U"example/shader/glsl/constant_buffer_offset.vert", U"main");
+	const PixelShader ps = PixelShader::GLSL(U"example/shader/glsl/constant_buffer_tint_shape.frag", U"main");
+# else
 	const VertexShader vs = HLSL{ U"example/shader/hlsl/constant_buffer.hlsl", U"VS_Offset" }
 		| MSL{ U"example/shader/msl/constant_buffer.metal", U"VS_Offset" };
 	const PixelShader ps = HLSL{ U"example/shader/hlsl/constant_buffer.hlsl", U"PS_TintShape" }
 		| MSL{ U"example/shader/msl/constant_buffer.metal", U"PS_TintShape" };
+# endif
 	REQUIRE(vs);
 	REQUIRE(ps);
 	struct alignas(16) Parameters { Float4 value; };

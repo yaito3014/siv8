@@ -11,9 +11,11 @@
 # if SIV3D_PLATFORM(WINDOWS)
 # include <Siv3D/Renderer/D3D11/CRenderer_D3D11.hpp>
 # include <Siv3D/Texture/D3D11/CTexture_D3D11.hpp>
-# else
+# elif SIV3D_PLATFORM(MACOS)
 # include <Siv3D/Renderer/Metal/CRenderer_Metal.hpp>
 # include <Siv3D/Texture/Metal/CTexture_Metal.hpp>
+# else
+# include <Siv3D/Texture/GL4/CTexture_GL4.hpp>
 # endif
 
 namespace s3d
@@ -39,6 +41,10 @@ namespace s3d
 				| D3D11_FORMAT_SUPPORT_MULTISAMPLE_RESOLVE | (mips ? D3D11_FORMAT_SUPPORT_MIP_AUTOGEN : 0u);
 			return (SUCCEEDED(device->CheckFormatSupport(nativeFormat, &flags)) && ((flags & required) == required)
 				&& SUCCEEDED(device->CheckMultisampleQualityLevels(nativeFormat, FromEnum(samples), &levels)) && levels);
+		# elif SIV3D_PLATFORM(LINUX)
+			// Desktop GL filters and generates mipmaps for every color-renderable format.
+			static_cast<void>(mips);
+			return static_cast<CTexture_GL4*>(SIV3D_ENGINE(Texture))->supportsMultisample(format, FromEnum(samples));
 		# else
 			auto* device = static_cast<CRenderer_Metal*>(SIV3D_ENGINE(Renderer))->getDevice();
 			const bool float32 = ((format == TextureFormat::R32_Float) || (format == TextureFormat::R32G32_Float)
@@ -47,6 +53,23 @@ namespace s3d
 				&& (not float32 || (device->supports32BitMSAA() && (not mips || device->supports32BitFloatFiltering())));
 		# endif
 		}
+
+	# if SIV3D_PLATFORM(LINUX)
+		// Returns the sample count of the image a texture is drawn into, or 0 without one.
+		GLint GetDrawSampleCount(const Texture& texture)
+		{
+			const GLuint renderbuffer = static_cast<CTexture_GL4*>(SIV3D_ENGINE(Texture))->getMultisampleRenderbuffer(texture.id());
+			if (not renderbuffer)
+			{
+				return 0;
+			}
+			GLint samples = 0;
+			::glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
+			::glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &samples);
+			::glBindRenderbuffer(GL_RENDERBUFFER, 0);
+			return samples;
+		}
+	# endif
 
 		template <class TextureType>
 		Array<Byte> ReadBytes(const TextureType& texture, const uint32 level = 0)
@@ -96,6 +119,12 @@ using namespace metal;
 struct Output { float4 a [[color(0)]]; float4 b [[color(1)]]; };
 fragment Output PS() { return Output{ float4(1), float4(1) }; }
 )" }, U"PS");
+	# elif SIV3D_PLATFORM(LINUX)
+		const PixelShader ps = PixelShader::GLSL(std::string{ R"(#version 410 core
+layout(location = 0) out vec4 a;
+layout(location = 1) out vec4 b;
+void main() { a = vec4(1.0); b = a; }
+)" }, U"main");
 	# else
 		const PixelShader ps = PixelShader::HLSL(std::string{ R"(
 struct Output { float4 a : SV_Target0; float4 b : SV_Target1; };
@@ -138,6 +167,8 @@ Output PS() { Output o; o.a = float4(1, 1, 1, 1); o.b = o.a; return o; }
 					CHECK(desc.SampleDesc.Count == FromEnum(samples));
 					CHECK(desc.SampleDesc.Quality == 0);
 					CHECK(attachment.Get() != manager->getTexture(texture.id()));
+				# elif SIV3D_PLATFORM(LINUX)
+					CHECK(GetDrawSampleCount(texture) == FromEnum(samples));
 				# else
 					auto* manager = static_cast<CTexture_Metal*>(SIV3D_ENGINE(Texture));
 					auto* attachment = manager->getRenderTargetTexture(texture.id());
@@ -410,6 +441,12 @@ Output PS() { Output o; o.a = float4(1, 1, 1, 1); o.b = o.a; return o; }
 		D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
 		(*manager->getSRVPtr(sampled.id()))->GetDesc(&srv);
 		CHECK(srv.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D);
+	# elif SIV3D_PLATFORM(LINUX)
+		::glBindTexture(GL_TEXTURE_2D, static_cast<CTexture_GL4*>(SIV3D_ENGINE(Texture))->getGLTexture(sampled.id()));
+		GLint nativeSamples = -1;
+		::glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_SAMPLES, &nativeSamples);
+		::glBindTexture(GL_TEXTURE_2D, 0);
+		CHECK(nativeSamples == 0);
 	# else
 		auto* native = static_cast<CTexture_Metal*>(SIV3D_ENGINE(Texture))->getTexture(sampled.id());
 		CHECK(native->sampleCount() == 1);
@@ -478,6 +515,8 @@ Output PS() { Output o; o.a = float4(1, 1, 1, 1); o.b = o.a; return o; }
 			attachment->GetDesc(&desc);
 			CHECK(desc.SampleDesc.Count == FromEnum(samples));
 			CHECK(attachment.Get() != manager->getTexture(texture.id()));
+		# elif SIV3D_PLATFORM(LINUX)
+			CHECK(GetDrawSampleCount(texture) == FromEnum(samples));
 		# else
 			auto* manager = static_cast<CTexture_Metal*>(SIV3D_ENGINE(Texture));
 			auto* attachment = manager->getRenderTargetTexture(texture.id());

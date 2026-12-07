@@ -68,7 +68,7 @@ namespace
 
 	struct SceneStateScope
 	{
-		ResizeMode resizeMode = Scene::GetResizeMode();
+		SceneConfig config = Scene::GetConfig();
 		ColorF background = Scene::GetBackground();
 		ColorF letterbox = Scene::GetLetterbox();
 
@@ -76,7 +76,7 @@ namespace
 		{
 			Scene::SetLetterbox(letterbox);
 			Scene::SetBackground(background);
-			Scene::SetResizeMode(resizeMode);
+			Scene::Configure(config);
 		}
 	};
 }
@@ -84,7 +84,7 @@ namespace
 TEST_CASE("GL4BackBuffer.SameSizeScene")
 {
 	const SceneStateScope restore;
-	Scene::SetResizeMode(ResizeMode::Actual);
+	Scene::Configure(SceneConfig::WindowPixels());
 	Scene::SetBackground(Palette::Black);
 
 	const Size size = SIV3D_ENGINE(Window)->getState().frameBufferSize;
@@ -104,8 +104,7 @@ TEST_CASE("GL4BackBuffer.SameSizeScene")
 TEST_CASE("GL4BackBuffer.LetterboxedScene")
 {
 	const SceneStateScope restore;
-	Scene::SetResizeMode(ResizeMode::Keep);
-	Scene::Resize(200, 100);
+	Scene::Configure(SceneConfig::Fixed({ 200, 100 }));
 	Scene::SetBackground(Palette::Red);
 	Scene::SetLetterbox(Palette::Lime);
 

@@ -22,6 +22,8 @@
 # include <Siv3D/Renderer/D3D11/CRenderer_D3D11.hpp>
 # elif SIV3D_PLATFORM(MACOS)
 # include "../Siv3D/src/Siv3D-Platform/macOS/Siv3D/Renderer2D/Metal/MetalRenderer2DCommandManager.hpp"
+# elif SIV3D_PLATFORM(LINUX)
+# include "../Siv3D/src/Siv3D-Platform/Linux/Siv3D/Renderer2D/GL4/GL4Renderer2DCommandManager.hpp"
 # endif
 
 namespace
@@ -32,6 +34,9 @@ namespace
 # elif SIV3D_PLATFORM(MACOS)
 	using ConstantBufferCommandManager = MetalRenderer2DCommandManager;
 	using ConstantBufferCommandType = MetalRenderer2DCommandType;
+# elif SIV3D_PLATFORM(LINUX)
+	using ConstantBufferCommandManager = GL4Renderer2DCommandManager;
+	using ConstantBufferCommandType = GL4Renderer2DCommandType;
 # endif
 
 	struct Parameters
@@ -255,6 +260,26 @@ Output VS(uint id : SV_VertexID)
 float4 PS(Output input) : SV_TARGET { return (input.color + p[uint(p[0].x)]) * 0.5; }
 )";
 		return { VertexShader::HLSL(source, U"VS"), PixelShader::HLSL(source, U"PS") };
+# elif SIV3D_PLATFORM(LINUX)
+		const std::string vs = R"(#version 410 core
+#extension GL_ARB_shading_language_420pack : require
+out gl_PerVertex { vec4 gl_Position; };
+layout(location = 0) out vec4 v_color;
+layout(std140, binding = 2) uniform V { vec4 v[4096]; };
+void main()
+{
+	gl_Position = vec4(gl_VertexID == 2 ? 3.0 : -1.0, gl_VertexID == 1 ? 3.0 : -1.0, 0, 1);
+	v_color = v[uint(v[0].x)];
+}
+)";
+		const std::string ps = R"(#version 410 core
+#extension GL_ARB_shading_language_420pack : require
+layout(location = 0) in vec4 v_color;
+layout(location = 0) out vec4 o_color;
+layout(std140, binding = 3) uniform P { vec4 p[4096]; };
+void main() { o_color = (v_color + p[uint(p[0].x)]) * 0.5; }
+)";
+		return { VertexShader::GLSL(vs, U"main"), PixelShader::GLSL(ps, U"main") };
 # else
 		const std::string source = R"(
 #include <metal_stdlib>
@@ -775,7 +800,7 @@ TEST_CASE("ConstantBuffer.scope_spans_frames_and_restores_snapshot")
 	CheckImages(CaptureConstants([] { Rect{ 20, 20, 30, 30 }.draw(); }), red);
 }
 
-# if SIV3D_PLATFORM(WINDOWS) || SIV3D_PLATFORM(MACOS)
+# if SIV3D_PLATFORM(WINDOWS) || SIV3D_PLATFORM(MACOS) || SIV3D_PLATFORM(LINUX)
 
 TEST_CASE("ConstantBuffer.commands_repeated_scopes")
 {
