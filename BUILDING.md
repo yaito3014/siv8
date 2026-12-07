@@ -141,8 +141,9 @@ patterns, shadows, dashed/dotted lines, quad-warp, custom user shaders with
 custom constant buffers, and the full 2D render state. The scene is drawn into
 its own framebuffer (`SceneConfig`, optional 2x/4x MSAA) and letterboxed onto the
 window, like the D3D11/Metal back buffers. Shaders + constants go through the engine shader registry
-(`CEngineShader_GL4`) and real UBOs, bound via a GL program pipeline. Both
-`Siv3D-App` and `Siv3D-Test` build into runnable ELFs.
+(`CEngineShader_GL4`) and real UBOs, bound via a GL program pipeline.
+`Siv3D-App` builds into a runnable ELF; `Siv3D-Test` compiles but does not link
+yet (see **Remaining** below).
 
 Verified headless (Xvfb + Mesa **llvmpipe**) and live on a physical monitor via
 **WSLg**. Tested in the **`siv8` docker container** (Ubuntu 26.04, gcc 15.2).
