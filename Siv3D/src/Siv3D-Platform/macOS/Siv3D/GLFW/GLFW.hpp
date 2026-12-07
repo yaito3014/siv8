@@ -14,3 +14,14 @@
 # define GLFW_EXPOSE_NATIVE_COCOA
 # include <GLFW/glfw3.h>
 # include <GLFW/glfw3native.h>
+
+extern "C"
+{
+	// Enable on a windowed engine window before its first fullscreen transition.
+	void glfwPreserveVideoMode_Siv3D(GLFWwindow* window);
+
+	// Main-thread controls for the engine-owned fullscreen UI.
+	void glfwSetFullscreenToggleEnabled_Siv3D(GLFWwindow* window, int enabled);
+	int glfwIsFullscreenToggleEnabled_Siv3D(GLFWwindow* window);
+	int glfwTakeFullscreenToggleRequest_Siv3D(GLFWwindow* window);
+}
