@@ -6,9 +6,11 @@ for animated triangle rows, particles, and shader-generated shapes. The VS
 uses `vertexID / 3` to select a triangle and `vertexID % 3` to select its corner.
 This is a triangle list, not an instanced draw.
 
-Create the shader and parameter storage before the drawing loop. The paired
-[HLSL](../../App/app/example/shader/hlsl/procedural_triangles.hlsl)
-and [MSL](../../App/app/example/shader/msl/procedural_triangles.metal) examples
+Create the shader and parameter storage before the drawing loop. The
+[HLSL](../../App/app/example/shader/hlsl/procedural_triangles.hlsl),
+[MSL](../../App/app/example/shader/msl/procedural_triangles.metal), and GLSL
+([vertex](../../App/app/example/shader/glsl/procedural_triangles.vert),
+[fragment](../../App/app/example/shader/glsl/procedural_triangles.frag)) examples
 use three Float4 values: origin and size, spacing and rotation (cosine, sine),
 and straight RGBA color. Update those parameters and construct a constant-buffer
 scope around each group of draws. A single call can generate an entire row of
