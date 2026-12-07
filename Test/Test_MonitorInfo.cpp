@@ -450,4 +450,42 @@ TEST_CASE("MonitorInfo.Windows.failed_resolution_preserves_window_and_recovers")
 	CHECK(Window::GetState().bounds == centered.bounds);
 }
 
+# elif SIV3D_PLATFORM(LINUX)
+
+TEST_CASE("MonitorInfo.Linux.enumeration_and_current_monitor")
+{
+	REQUIRE(System::Update());
+	REQUIRE_FALSE(Window::GetState().fullscreen);
+	const Array<MonitorInfo> monitors = System::EnumerateMonitors();
+	REQUIRE_FALSE(monitors.isEmpty());
+	CHECK(monitors.count_if([](const MonitorInfo& monitor) { return monitor.isPrimary; }) == 1);
+	CHECK(monitors.front().isPrimary);
+	for (const auto& monitor : monitors)
+	{
+		CAPTURE(monitor.name, monitor.displayRect, monitor.workArea);
+		CHECK_FALSE(monitor.name.isEmpty());
+		CHECK(monitor.displayDeviceName == monitor.name);
+		CHECK(0 < monitor.displayRect.w);
+		CHECK(0 < monitor.displayRect.h);
+		CHECK(monitor.displayRect.contains(monitor.workArea));
+		CHECK(monitor.fullscreenResolution == monitor.displayRect.size);
+	}
+
+	const Point oldPos = Window::GetState().bounds.pos;
+	const ScopeExit restorePos{ [&] { Window::SetPos(oldPos); } };
+	for (size_t i = 0; i < monitors.size(); ++i)
+	{
+		CAPTURE(i);
+		Window::SetPos(monitors[i].workArea.pos + Point{ 40, 40 });
+		CHECK(System::GetCurrentMonitorIndex() == i);
+		CHECK(System::GetCurrentMonitor().displayRect == monitors[i].displayRect);
+		REQUIRE(Window::CenterToScreen());
+		CHECK(System::GetCurrentMonitorIndex() == i);
+	}
+
+	// A window on no monitor belongs to the primary monitor, which GLFW lists first.
+	Window::SetPos(-5000, -5000);
+	CHECK(System::GetCurrentMonitorIndex() == 0);
+}
+
 # endif

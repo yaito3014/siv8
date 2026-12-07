@@ -10,6 +10,7 @@
 //-----------------------------------------------
 
 # include <Siv3D/WindowState.hpp>
+# include <Siv3D/MonitorInfo.hpp>
 # include <Siv3D/Rect.hpp>
 # include <Siv3D/Window/IWindow.hpp>
 # include <Siv3D/Window/WindowUtility.hpp>
@@ -40,33 +41,7 @@ namespace s3d
 	{
 		bool CenterWindowOnCurrentScreen()
 		{
-			SIV3D_ENGINE(Window)->show();
-			if (SIV3D_ENGINE(Window)->getState().fullscreen) { return false; }
-
-			int32 monitorCount = 0;
-			GLFWmonitor** monitors = ::glfwGetMonitors(&monitorCount);
-
-			if (monitorCount <= 0)
-			{
-				return false;
-			}
-
-			// The current monitor is the one whose work area contains the window center.
-			const Point windowCenter = SIV3D_ENGINE(Window)->getState().bounds.center().asPoint();
-			Rect workArea = GetWorkArea(monitors[0]);
-
-			for (int32 i = 0; i < monitorCount; ++i)
-			{
-				if (const Rect area = GetWorkArea(monitors[i]);
-					area.contains(windowCenter))
-				{
-					workArea = area;
-					break;
-				}
-			}
-
-			CenterToWorkArea(workArea);
-			return true;
+			return CenterWindowOnScreen(System::GetCurrentMonitorIndex());
 		}
 
 		bool CenterWindowOnScreen(const size_t monitorIndex)

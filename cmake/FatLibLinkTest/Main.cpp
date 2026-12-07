@@ -46,16 +46,6 @@ namespace s3d
 		return none;
 	}
 
-	Array<MonitorInfo> System::EnumerateMonitors()
-	{
-		return{};
-	}
-
-	size_t System::GetCurrentMonitorIndex()
-	{
-		return 0;
-	}
-
 # endif
 }
 
