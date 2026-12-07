@@ -18,6 +18,7 @@
 # include <Siv3D/AssetHandleManager/AssetHandleManager.hpp>
 # include <Siv3D/ConstantBuffer.hpp>
 # include <Siv3D/Common/OpenGL.hpp>
+# include <Siv3D/2DShapes.hpp>
 # include <Siv3D/RenderTextureOps/TextureProcessing.hpp>
 
 namespace s3d
