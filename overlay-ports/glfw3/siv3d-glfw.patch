@@ -260,8 +260,25 @@ index 620a8cf..1680f48 100644
  //////////////////////////////////////////////////////////////////////////
  //////                       GLFW internal API                      //////
  //////////////////////////////////////////////////////////////////////////
+diff --git a/src/cocoa_platform.h b/src/cocoa_platform.h
+index 175372d..1c87df6 100644
+--- a/src/cocoa_platform.h
++++ b/src/cocoa_platform.h
+@@ -147,6 +147,12 @@ typedef struct _GLFWwindowNS
+     GLFWbool        occluded;
+     GLFWbool        scaleFramebuffer;
+ 
++    // [Siv3D] Fullscreen covers the current desktop without changing its mode.
++    GLFWbool        preserveVideoMode;
++
++    // [Siv3D] Main-thread UI toggle state; zero retains native GLFW behavior.
++    int             fullscreenToggle;
++
+     // Cached window properties to filter out duplicate events
+     int             width, height;
+     int             fbWidth, fbHeight;
 diff --git a/src/cocoa_window.m b/src/cocoa_window.m
-index 6104980..65901a8 100644
+index 6104980..2605dda 100644
 --- a/src/cocoa_window.m
 +++ b/src/cocoa_window.m
 @@ -24,6 +24,17 @@
@@ -282,7 +299,7 @@ index 6104980..65901a8 100644
  #include "internal.h"
  
  #if defined(_GLFW_COCOA)
-@@ -38,6 +49,20 @@
+@@ -38,6 +49,67 @@
  //       having been (according to documentation) added in Mac OS X 10.7
  #define NSWindowCollectionBehaviorFullScreenNone (1 << 9)
  
@@ -297,13 +314,82 @@ index 6104980..65901a8 100644
 +void GLFW_Siv3D_ReportPenEnter(bool enter, bool isPen);
 +
 +void GLFW_Siv3D_ReportTabletPoint(double normalPressure, double tangentialPressure, double tiltX, double tiltY);
++
++enum
++{
++    SIV3D_FULLSCREEN_NATIVE,
++    SIV3D_FULLSCREEN_DISABLED,
++    SIV3D_FULLSCREEN_ENABLED,
++    SIV3D_FULLSCREEN_REQUESTED
++};
++
++@interface GLFWWindow : NSWindow
++{
++    _GLFWwindow* window;
++}
++- (void)setGlfwWindow:(_GLFWwindow*)glfwWindow;
++- (void)toggleFullscreen_Siv3D:(id)sender;
++@end
++
++static void configureFullscreenMenu(NSMenu* menu)
++{
++    for (NSInteger i = 0; i < [menu numberOfItems]; ++i)
++    {
++        NSMenuItem* item = [menu itemAtIndex:i];
++        configureFullscreenMenu([item submenu]);
++        if ([item action] == @selector(toggleFullScreen:))
++        {
++            // Replace the native fullscreen item: AppKit continues rewriting its
++            // shortcut even after changing its action to an engine selector.
++            NSMenuItem* replacement = [[NSMenuItem alloc] initWithTitle:[item title]
++                action:@selector(toggleFullscreen_Siv3D:) keyEquivalent:@"f"];
++            [replacement setKeyEquivalentModifierMask:NSEventModifierFlagControl | NSEventModifierFlagCommand];
++            [menu removeItemAtIndex:i];
++            [menu insertItem:replacement atIndex:i];
++            [replacement release];
++        }
++    }
++}
++
++static void applyEngineFullscreenPolicy(_GLFWwindow* window)
++{
++    if (window->ns.fullscreenToggle == SIV3D_FULLSCREEN_NATIVE)
++        return;
++
++    // The engine owns fullscreen; never enter a separate Cocoa fullscreen Space.
++    [window->ns.object setCollectionBehavior:NSWindowCollectionBehaviorManaged |
++                                            NSWindowCollectionBehaviorFullScreenNone |
++                                            NSWindowCollectionBehaviorFullScreenDisallowsTiling];
++}
 +//
 +//-----------------------------------------------
 +
  // Returns whether the cursor is in the content area of the specified window
  //
  static GLFWbool cursorInContentArea(_GLFWwindow* window)
-@@ -264,6 +289,15 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -116,7 +188,9 @@ static void updateCursorMode(_GLFWwindow* window)
+ //
+ static void acquireMonitor(_GLFWwindow* window)
+ {
+-    _glfwSetVideoModeCocoa(window->monitor, &window->videoMode);
++    // [Siv3D] Also applies when restoring a minimized fullscreen window.
++    if (!window->ns.preserveVideoMode)
++        _glfwSetVideoModeCocoa(window->monitor, &window->videoMode);
+     const CGRect bounds = CGDisplayBounds(window->monitor->ns.displayID);
+     const NSRect frame = NSMakeRect(bounds.origin.x,
+                                     _glfwTransformYCocoa(bounds.origin.y + bounds.size.height - 1),
+@@ -136,7 +210,9 @@ static void releaseMonitor(_GLFWwindow* window)
+         return;
+ 
+     _glfwInputMonitorWindow(window->monitor, NULL);
+-    _glfwRestoreVideoModeCocoa(window->monitor);
++    // [Siv3D] Do not restore a mode when this window never changed it.
++    if (!window->ns.preserveVideoMode)
++        _glfwRestoreVideoModeCocoa(window->monitor);
+ }
+ 
+ // Translates macOS key modifiers into GLFW ones
+@@ -264,6 +340,15 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
      }
  }
  
@@ -319,7 +405,7 @@ index 6104980..65901a8 100644
  - (void)windowDidMove:(NSNotification *)notification
  {
      if (window->context.source == GLFW_NATIVE_CONTEXT_API)
-@@ -272,10 +306,10 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -272,10 +357,10 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
      if (_glfw.ns.disabledCursorWindow == window)
          _glfwCenterCursorInContentArea(window);
  
@@ -333,7 +419,7 @@ index 6104980..65901a8 100644
  
  - (void)windowDidMiniaturize:(NSNotification *)notification
  {
-@@ -337,6 +371,16 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -337,6 +422,16 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
  
  - (instancetype)initWithGlfwWindow:(_GLFWwindow *)initWindow;
  
@@ -350,7 +436,7 @@ index 6104980..65901a8 100644
  @end
  
  @implementation GLFWContentView
-@@ -351,7 +395,17 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -351,7 +446,17 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
          markedText = [[NSMutableAttributedString alloc] init];
  
          [self updateTrackingAreas];
@@ -369,7 +455,7 @@ index 6104980..65901a8 100644
      }
  
      return self;
-@@ -404,6 +458,14 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -404,6 +509,14 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
  
  - (void)mouseDown:(NSEvent *)event
  {
@@ -384,7 +470,7 @@ index 6104980..65901a8 100644
      _glfwInputMouseClick(window,
                           GLFW_MOUSE_BUTTON_LEFT,
                           GLFW_PRESS,
-@@ -413,10 +475,26 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -413,10 +526,26 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
  - (void)mouseDragged:(NSEvent *)event
  {
      [self mouseMoved:event];
@@ -411,7 +497,7 @@ index 6104980..65901a8 100644
      _glfwInputMouseClick(window,
                           GLFW_MOUSE_BUTTON_LEFT,
                           GLFW_RELEASE,
-@@ -425,6 +503,14 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -425,6 +554,14 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
  
  - (void)mouseMoved:(NSEvent *)event
  {
@@ -426,7 +512,7 @@ index 6104980..65901a8 100644
      if (window->cursorMode == GLFW_CURSOR_DISABLED)
      {
          const double dx = [event deltaX] - window->ns.cursorWarpDeltaX;
-@@ -505,6 +591,212 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -505,6 +642,212 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
      _glfwInputCursorEnter(window, GLFW_TRUE);
  }
  
@@ -639,7 +725,28 @@ index 6104980..65901a8 100644
  - (void)viewDidChangeBackingProperties
  {
      const NSRect contentRect = [window->ns.view frame];
-@@ -642,6 +934,11 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -601,6 +944,20 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+ 
+ - (BOOL)performKeyEquivalent:(NSEvent *)event
+ {
++    // [Siv3D] Claim repeats and disabled shortcuts as well, without forwarding F
++    // to the game or allowing AppKit to start its own fullscreen transition.
++    const NSEventModifierFlags shortcutModifiers = NSEventModifierFlagControl | NSEventModifierFlagCommand;
++    const NSEventModifierFlags modifiers = [event modifierFlags] &
++        (shortcutModifiers | NSEventModifierFlagOption | NSEventModifierFlagShift);
++    if (window->ns.fullscreenToggle != SIV3D_FULLSCREEN_NATIVE &&
++        modifiers == shortcutModifiers &&
++        [[[event charactersIgnoringModifiers] lowercaseString] isEqualToString:@"f"])
++    {
++        if (![event isARepeat])
++            [window->ns.object toggleFullScreen:nil];
++        return YES;
++    }
++
+     // HACK: Some key combinations are consumed before reaching keyDown:
+     //       so we claim those events and emit them here
+     const int key = translateKey([event keyCode]);
+@@ -642,6 +999,11 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
          _glfwInputScroll(window, deltaX, deltaY);
  }
  
@@ -651,7 +758,7 @@ index 6104980..65901a8 100644
  - (NSDragOperation)draggingEntered:(id <NSDraggingInfo>)sender
  {
      // HACK: We don't know what to say here because we don't know what the
-@@ -677,6 +974,9 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+@@ -677,6 +1039,9 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
  
      return YES;
  }
@@ -661,7 +768,70 @@ index 6104980..65901a8 100644
  
  - (BOOL)hasMarkedText
  {
-@@ -957,6 +1257,11 @@ GLFWbool _glfwCreateWindowCocoa(_GLFWwindow* window,
+@@ -779,11 +1144,50 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+ // GLFW window class
+ //------------------------------------------------------------------------
+ 
+-@interface GLFWWindow : NSWindow {}
+-@end
+-
+ @implementation GLFWWindow
+ 
++- (void)setGlfwWindow:(_GLFWwindow*)glfwWindow
++{
++    window = glfwWindow;
++}
++
++// [Siv3D] Fullscreen actions only enqueue a request. The engine
++// consumes it at its frame boundary, through the public API's transition path.
++- (void)toggleFullScreen:(id)sender
++{
++    [self toggleFullscreen_Siv3D:sender];
++}
++
++- (void)toggleFullscreen_Siv3D:(id)sender
++{
++    if (!window || window->ns.fullscreenToggle == SIV3D_FULLSCREEN_NATIVE)
++    {
++        [super toggleFullScreen:sender];
++        return;
++    }
++
++    NSEvent* event = [NSApp currentEvent];
++    if ([event type] == NSEventTypeKeyDown && [event isARepeat])
++        return;
++
++    if (window->ns.fullscreenToggle == SIV3D_FULLSCREEN_ENABLED)
++        window->ns.fullscreenToggle = SIV3D_FULLSCREEN_REQUESTED;
++}
++
++- (BOOL)validateMenuItem:(NSMenuItem*)item
++{
++    if (window && window->ns.fullscreenToggle != SIV3D_FULLSCREEN_NATIVE)
++    {
++        if ([item action] == @selector(toggleFullscreen_Siv3D:) ||
++            [item action] == @selector(toggleFullScreen:))
++        {
++            [item setTitle:window->monitor ? @"Exit Full Screen" : @"Enter Full Screen"];
++            return window->ns.fullscreenToggle != SIV3D_FULLSCREEN_DISABLED;
++        }
++    }
++    return [super validateMenuItem:item];
++}
++
+ - (BOOL)canBecomeKeyWindow
+ {
+     // Required for NSWindowStyleMaskBorderless windows
+@@ -863,6 +1267,8 @@ static GLFWbool createNativeWindow(_GLFWwindow* window,
+         return GLFW_FALSE;
+     }
+ 
++    [window->ns.object setGlfwWindow:window];
++
+     if (window->monitor)
+         [window->ns.object setLevel:NSMainMenuWindowLevel + 1];
+     else
+@@ -957,6 +1363,11 @@ GLFWbool _glfwCreateWindowCocoa(_GLFWwindow* window,
  
      if (ctxconfig->client != GLFW_NO_API)
      {
@@ -673,7 +843,7 @@ index 6104980..65901a8 100644
          if (ctxconfig->source == GLFW_NATIVE_CONTEXT_API)
          {
              if (!_glfwInitNSGL())
-@@ -986,6 +1291,9 @@ GLFWbool _glfwCreateWindowCocoa(_GLFWwindow* window,
+@@ -986,6 +1397,9 @@ GLFWbool _glfwCreateWindowCocoa(_GLFWwindow* window,
  
          if (!_glfwRefreshContextAttribs(window, ctxconfig))
              return GLFW_FALSE;
@@ -683,7 +853,7 @@ index 6104980..65901a8 100644
      }
  
      if (wndconfig->mousePassthrough)
-@@ -1064,30 +1372,122 @@ void _glfwSetWindowIconCocoa(_GLFWwindow* window,
+@@ -1064,30 +1478,122 @@ void _glfwSetWindowIconCocoa(_GLFWwindow* window,
                      "Cocoa: Regular windows do not have icons on macOS");
  }
  
@@ -825,7 +995,7 @@ index 6104980..65901a8 100644
      } // autoreleasepool
  }
  
-@@ -1095,15 +1495,18 @@ void _glfwGetWindowSizeCocoa(_GLFWwindow* window, int* width, int* height)
+@@ -1095,15 +1601,18 @@ void _glfwGetWindowSizeCocoa(_GLFWwindow* window, int* width, int* height)
  {
      @autoreleasepool {
  
@@ -847,7 +1017,34 @@ index 6104980..65901a8 100644
  
  void _glfwSetWindowSizeCocoa(_GLFWwindow* window, int width, int height)
  {
-@@ -1614,6 +2017,11 @@ void _glfwPostEmptyEventCocoa(void)
+@@ -1393,6 +1902,8 @@ void _glfwSetWindowMonitorCocoa(_GLFWwindow* window,
+         [window->ns.object setTitle:[window->ns.object miniwindowTitle]];
+     }
+ 
++    applyEngineFullscreenPolicy(window);
++
+     } // autoreleasepool
+ }
+ 
+@@ -1475,6 +1986,8 @@ void _glfwSetWindowResizableCocoa(_GLFWwindow* window, GLFWbool enabled)
+         [window->ns.object setCollectionBehavior:behavior];
+     }
+ 
++    applyEngineFullscreenPolicy(window);
++
+     } // autoreleasepool
+ }
+ 
+@@ -1497,6 +2010,8 @@ void _glfwSetWindowDecoratedCocoa(_GLFWwindow* window, GLFWbool enabled)
+     [window->ns.object setStyleMask:styleMask];
+     [window->ns.object makeFirstResponder:window->ns.view];
+ 
++    applyEngineFullscreenPolicy(window);
++
+     } // autoreleasepool
+ }
+ 
+@@ -1614,6 +2129,11 @@ void _glfwPostEmptyEventCocoa(void)
      } // autoreleasepool
  }
  
@@ -859,7 +1056,7 @@ index 6104980..65901a8 100644
  void _glfwGetCursorPosCocoa(_GLFWwindow* window, double* xpos, double* ypos)
  {
      @autoreleasepool {
-@@ -1629,7 +2037,27 @@ void _glfwGetCursorPosCocoa(_GLFWwindow* window, double* xpos, double* ypos)
+@@ -1629,7 +2149,27 @@ void _glfwGetCursorPosCocoa(_GLFWwindow* window, double* xpos, double* ypos)
  
      } // autoreleasepool
  }
@@ -887,7 +1084,7 @@ index 6104980..65901a8 100644
  void _glfwSetCursorPosCocoa(_GLFWwindow* window, double x, double y)
  {
      @autoreleasepool {
-@@ -1665,7 +2093,75 @@ void _glfwSetCursorPosCocoa(_GLFWwindow* window, double x, double y)
+@@ -1665,7 +2205,75 @@ void _glfwSetCursorPosCocoa(_GLFWwindow* window, double x, double y)
  
      } // autoreleasepool
  }
@@ -963,6 +1160,59 @@ index 6104980..65901a8 100644
  void _glfwSetCursorModeCocoa(_GLFWwindow* window, int mode)
  {
      @autoreleasepool {
+@@ -2053,6 +2661,52 @@ VkResult _glfwCreateWindowSurfaceCocoa(VkInstance instance,
+ //////                        GLFW native API                       //////
+ //////////////////////////////////////////////////////////////////////////
+ 
++// [Siv3D] Enable once on a newly created, windowed engine window.
++GLFWAPI void glfwPreserveVideoMode_Siv3D(GLFWwindow* handle)
++{
++    _GLFW_REQUIRE_INIT();
++    _GLFWwindow* window = (_GLFWwindow*) handle;
++    assert(window != NULL);
++    assert(window->monitor == NULL);
++    window->ns.preserveVideoMode = GLFW_TRUE;
++}
++
++// [Siv3D] These entry points, like Cocoa event delivery, run on the main thread.
++GLFWAPI void glfwSetFullscreenToggleEnabled_Siv3D(GLFWwindow* handle, int enabled)
++{
++    @autoreleasepool {
++    _GLFW_REQUIRE_INIT();
++    _GLFWwindow* window = (_GLFWwindow*) handle;
++    assert(window != NULL);
++    if (window->ns.fullscreenToggle == SIV3D_FULLSCREEN_NATIVE)
++        configureFullscreenMenu([NSApp mainMenu]);
++    if (!enabled)
++        window->ns.fullscreenToggle = SIV3D_FULLSCREEN_DISABLED;
++    else if (window->ns.fullscreenToggle != SIV3D_FULLSCREEN_REQUESTED)
++        window->ns.fullscreenToggle = SIV3D_FULLSCREEN_ENABLED;
++    applyEngineFullscreenPolicy(window);
++    } // autoreleasepool
++}
++
++GLFWAPI int glfwIsFullscreenToggleEnabled_Siv3D(GLFWwindow* handle)
++{
++    _GLFW_REQUIRE_INIT_OR_RETURN(GLFW_FALSE);
++    _GLFWwindow* window = (_GLFWwindow*) handle;
++    assert(window != NULL);
++    return window->ns.fullscreenToggle >= SIV3D_FULLSCREEN_ENABLED;
++}
++
++GLFWAPI int glfwTakeFullscreenToggleRequest_Siv3D(GLFWwindow* handle)
++{
++    _GLFW_REQUIRE_INIT_OR_RETURN(GLFW_FALSE);
++    _GLFWwindow* window = (_GLFWwindow*) handle;
++    assert(window != NULL);
++    if (window->ns.fullscreenToggle != SIV3D_FULLSCREEN_REQUESTED)
++        return GLFW_FALSE;
++    window->ns.fullscreenToggle = SIV3D_FULLSCREEN_ENABLED;
++    return GLFW_TRUE;
++}
++
+ GLFWAPI id glfwGetCocoaWindow(GLFWwindow* handle)
+ {
+     _GLFW_REQUIRE_INIT_OR_RETURN(nil);
 diff --git a/src/input.c b/src/input.c
 index b68ddef..8e51aeb 100644
 --- a/src/input.c
