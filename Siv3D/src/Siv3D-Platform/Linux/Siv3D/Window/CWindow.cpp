@@ -316,6 +316,10 @@ namespace s3d
 		m_state.bounds.pos.set(windowPosX, windowPosY);
 		m_state.bounds.size.set(windowSizeX, windowSizeY);
 
+		// X11 reports a resize through the size callback only after the next event poll,
+		// while glfwGetWindowSize queries the server, so the state reflects a resize before that poll.
+		m_state.virtualSize.set(windowSizeX, windowSizeY);
+
 		// maximized
 		m_state.maximized = (::glfwGetWindowAttrib(m_glfwWindow, GLFW_MAXIMIZED) == GLFW_TRUE)
 			&& (m_state.style == WindowStyle::Sizable);
