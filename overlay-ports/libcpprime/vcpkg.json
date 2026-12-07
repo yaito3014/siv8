@@ -1,8 +1,8 @@
 {
   "name": "libcpprime",
-  "version": "1.3.3",
-  "description": "libcpprime (Rac75116): header-only deterministic primality testing (namespace cppr). Siv3D overlay port: not in the registry; installs the libcpprime/ headers (incl. internal/ + data tables) + a CMake config exporting unofficial::libcpprime::libcpprime.",
-  "homepage": "https://github.com/Rac75116/libcpprime",
+  "version": "1.4.2",
+  "description": "libcpprime (sortA0329): header-only deterministic primality testing (namespace cppr). Siv3D overlay port: not in the registry; installs the libcpprime/ headers (incl. internal/ + data tables) + a CMake config exporting unofficial::libcpprime::libcpprime.",
+  "homepage": "https://github.com/sortA0329/libcpprime",
   "license": "MIT",
   "dependencies": [
     {
