@@ -25,16 +25,15 @@ namespace
 	}
 }
 
-TEST_CASE("Scene.ResizeModes")
+TEST_CASE("Scene.Configure.fixed_and_window")
 {
-	const ResizeMode previousMode = Scene::GetResizeMode();
-	const ScopeExit restore{ [&] { Scene::SetResizeMode(previousMode); } };
+	const SceneConfig previousConfig = Scene::GetConfig();
+	const ScopeExit restore{ [&] { Scene::Configure(previousConfig); } };
 
-	Scene::SetResizeMode(ResizeMode::Virtual);
-	const Size virtualSize = Scene::Size();
+	Scene::Configure(SceneConfig::Window());
+	const Size windowSize = Scene::Size();
 
-	Scene::SetResizeMode(ResizeMode::Keep);
-	Scene::Resize(320, 200);
+	Scene::Configure(SceneConfig::Fixed({ 320, 200 }));
 	CHECK(Scene::Size() == Size{ 320, 200 });
 
 	// The capture is the scene, not the window, and scene coordinates span the whole buffer.
@@ -53,29 +52,28 @@ TEST_CASE("Scene.ResizeModes")
 
 	CHECK(Scene::Size() == Size{ 320, 200 });
 
-	Scene::SetResizeMode(ResizeMode::Virtual);
-	CHECK(Scene::Size() == virtualSize);
+	Scene::Configure(SceneConfig::Window());
+	CHECK(Scene::Size() == windowSize);
 
 	{
 		const Image image = CaptureFrame([] { Rect{ 0, 0, 10, 10 }.draw(Palette::Lime); });
-		CHECK(image.size() == virtualSize);
+		CHECK(image.size() == windowSize);
 		CHECK(image[5][5] == Palette::Lime);
 	}
 }
 
-TEST_CASE("Scene.Resize.BackgroundFillsTheNewBuffer")
+TEST_CASE("Scene.Configure.background_fills_the_new_buffer")
 {
-	const ResizeMode previousMode = Scene::GetResizeMode();
+	const SceneConfig previousConfig = Scene::GetConfig();
 	const ColorF previousBackground = Scene::GetBackground();
 	const ScopeExit restore{ [&]
 	{
 		Scene::SetBackground(previousBackground);
-		Scene::SetResizeMode(previousMode);
+		Scene::Configure(previousConfig);
 	} };
 
 	Scene::SetBackground(Palette::Black);
-	Scene::SetResizeMode(ResizeMode::Keep);
-	Scene::Resize(64, 48);
+	Scene::Configure(SceneConfig::Fixed({ 64, 48 }));
 
 	const Image image = CaptureFrame([] {});
 	CHECK(image.size() == Size{ 64, 48 });

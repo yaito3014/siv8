@@ -10,7 +10,7 @@
 //-----------------------------------------------
 
 # include "Siv3DTest.hpp"
-# include "../Siv3D/src/ThirdParty/miniaudio/miniaudio.h"
+# include <miniaudio.h>
 # include <array>
 
 TEST_CASE("Miniaudio.data_converter_channel_maps")

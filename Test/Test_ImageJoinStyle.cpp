@@ -6,7 +6,7 @@
 //-----------------------------------------------
 
 # include "ImageDrawingTestHelper.hpp"
-# include <ThirdParty/nanobench/nanobench.h>
+# include <nanobench.h>
 # include <array>
 # include <random>
 
