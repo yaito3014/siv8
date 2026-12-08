@@ -258,16 +258,15 @@ pipeline through the registry+UBO shader path — shapes/gradients, blending,
 transforms, textures/sprites + emoji in every texture format, MSDF text (incl.
 CJK) with SDF outline/shadow/glow, all eleven fill patterns, shadows,
 dashed/dotted lines, quad-warp, custom user shaders and constant buffers (incl.
-the `GLSL(...)` factories), `DrawTriangles`, the full 2D render state, render
+the `GLSL(...)` factories and `ShaderGroup`), `DrawTriangles`, the full 2D render state, render
 textures with MRT and MSAA, `RenderTextureOps`, the scene buffer with every
 `SceneConfig`, scene MSAA and letterboxing, screenshots, and Profiler frame
 metrics.
 
 **Remaining:** the device-service stubs (clipboard / drag-drop / notifications /
 …) are still `TODO(linux)`. `MonitorInfo` comes from GLFW, so its `id` is empty
-and `Window::SetFullscreen` ignores the monitor index. `ShaderGroup` holds no GLSL source, so
-its conversions return empty shaders on Linux. Mesa llvmpipe allocates 4x for a
-2x MSAA request, so 2x scene MSAA and 2x `MSRenderTexture` are rejected there.
+and `Window::SetFullscreen` ignores the monitor index. Mesa llvmpipe allocates
+4x for a 2x MSAA request, so 2x scene MSAA and 2x `MSRenderTexture` are rejected there.
 
 The standalone `Siv3D-Test` exe gets its `Main()` from `Test/TestMain/TestMain.cpp`
 (a subdirectory so the engine's recursive `Test/*.cpp` glob includes it but the
